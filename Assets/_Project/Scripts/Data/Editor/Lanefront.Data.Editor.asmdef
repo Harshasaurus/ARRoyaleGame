@@ -1,0 +1,19 @@
+{
+  "name": "Lanefront.Data.Editor",
+  "rootNamespace": "Lanefront.Data.Editor",
+  "references": [
+    "Lanefront.Sim",
+    "Lanefront.Data"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

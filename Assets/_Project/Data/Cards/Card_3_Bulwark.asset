@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d1d7ec2c4de38254b9e37b55886384fa, type: 3}
+  m_Name: Card_3_Bulwark
+  m_EditorClassIdentifier: Lanefront.Data::Lanefront.Data.CardDefinition
+  Id: 3
+  DisplayName: Bulwark
+  ShortRoleDescription: Slow heavy tank
+  Cost: 5
+  Unit: {fileID: 11400000, guid: 47fbe5ab52c0ec540960c2bb48922d64, type: 2}
+  SpawnCount: 1
+  SpawnSpacing: 0
+  Icon: {fileID: 0}
+  AccentColor: {r: 0.32, g: 0.4, b: 0.58, a: 1}
