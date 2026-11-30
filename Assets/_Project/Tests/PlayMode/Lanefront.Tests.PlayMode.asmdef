@@ -1,0 +1,29 @@
+{
+  "name": "Lanefront.Tests.PlayMode",
+  "rootNamespace": "Lanefront.Tests.PlayMode",
+  "references": [
+    "Lanefront.Sim",
+    "Lanefront.Core",
+    "Lanefront.Data",
+    "Lanefront.Net",
+    "Lanefront.AR",
+    "Lanefront.Presentation",
+    "Lanefront.UI",
+    "Lanefront.App",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

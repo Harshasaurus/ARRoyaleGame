@@ -1,0 +1,21 @@
+{
+  "name": "Lanefront.UI",
+  "rootNamespace": "Lanefront.UI",
+  "references": [
+    "Lanefront.Core",
+    "Lanefront.Presentation",
+    "Lanefront.Data",
+    "Unity.TextMeshPro",
+    "UnityEngine.UI",
+    "Unity.InputSystem"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

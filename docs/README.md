@@ -1,0 +1,23 @@
+# Lanefront AR — Project Documentation
+
+## Overview
+Lanefront AR is a 3-minute, two-player tabletop AR lane-battler built on Unity 6 LTS (URP Mobile), AR Foundation 6, Netcode for GameObjects 2, and Unity Multiplayer Services.
+
+## Milestone Status
+- [x] **M0 — Project Setup** (project skeleton, assemblies, Android/URP/ARCore config, CI workflow, `Boot`/`MainMenu`/`Match_AR` + Origin Spike, EditMode placeholder tests) — *pending on-device verification with two ARCore phones & GitHub Actions CI run*
+- [ ] **M1 — Simulation Core & Tests**
+- [ ] **M2 — Flat Playable Version**
+- [ ] **M3 — AR Layer**
+- [ ] **M4 — Multiplayer**
+- [ ] **M5 — Game Feel & Polish**
+- [ ] **M6 — Performance & QA**
+- [ ] **M7 — Release & Portfolio**
+
+## Documents
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — Assembly boundaries and dependency rules
+- [`ASSUMPTIONS.md`](ASSUMPTIONS.md) — Recorded implementation assumptions (`// ASSUMPTION:`)
+- [`BalanceLog.md`](BalanceLog.md) — Simulation balance harness outputs (M1+)
+- [`decisions/`](decisions/README.md) — Architecture Decision Records (ADRs)
+
+## Privacy
+The game collects no personal data. Multiplayer sign-in (M4) is anonymous and used only for Unity Relay and Lobby. Camera frames are processed locally on-device for AR tracking and are never stored or transmitted.

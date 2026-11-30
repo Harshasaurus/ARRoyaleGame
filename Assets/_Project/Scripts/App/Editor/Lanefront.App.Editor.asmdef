@@ -1,0 +1,39 @@
+{
+  "name": "Lanefront.App.Editor",
+  "rootNamespace": "Lanefront.App.Editor",
+  "references": [
+    "Lanefront.Core",
+    "Lanefront.Sim",
+    "Lanefront.Data",
+    "Lanefront.Net",
+    "Lanefront.AR",
+    "Lanefront.Presentation",
+    "Lanefront.UI",
+    "Lanefront.App",
+    "Unity.XR.ARFoundation",
+    "Unity.XR.ARFoundation.Editor",
+    "Unity.XR.ARSubsystems",
+    "Unity.XR.ARSubsystems.Editor",
+    "Unity.XR.ARCore",
+    "Unity.XR.ARCore.Editor",
+    "Unity.XR.Management",
+    "Unity.XR.Management.Editor",
+    "Unity.XR.CoreUtils",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.RenderPipelines.Universal.Editor",
+    "Unity.TextMeshPro",
+    "UnityEngine.UI",
+    "Unity.InputSystem"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

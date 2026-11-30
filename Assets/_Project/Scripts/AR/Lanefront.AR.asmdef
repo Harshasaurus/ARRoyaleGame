@@ -1,0 +1,21 @@
+{
+  "name": "Lanefront.AR",
+  "rootNamespace": "Lanefront.AR",
+  "references": [
+    "Lanefront.Core",
+    "Unity.XR.ARFoundation",
+    "Unity.XR.ARSubsystems",
+    "Unity.XR.ARCore",
+    "Unity.XR.Management",
+    "Unity.XR.CoreUtils"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
