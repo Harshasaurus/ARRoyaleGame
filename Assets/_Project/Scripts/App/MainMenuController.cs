@@ -15,7 +15,7 @@ namespace Lanefront.App
             if (_view != null)
             {
                 _view.SetHeader(
-                    "Lanefront AR",
+                    "ARRoyale",
                     "M0 Build Verification  |  Tap below to verify AR camera feed & Battle Mat origin spike.");
                 _view.MatchArRequested += HandleMatchArRequested;
             }

@@ -211,10 +211,10 @@ namespace Lanefront.App.Editor
 
         static void ConfigurePlayerAndAndroidSettings()
         {
-            // ASSUMPTION: Working title and package identifier used until final release branding.
-            PlayerSettings.companyName = "Lanefront";
-            PlayerSettings.productName = "Lanefront AR";
-            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.lanefront.ar");
+            // ASSUMPTION: Final game title ARRoyale; com.arroyale.ar identifier used for Android build.
+            PlayerSettings.companyName = "ARRoyale";
+            PlayerSettings.productName = "ARRoyale";
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, "com.arroyale.ar");
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
@@ -404,7 +404,7 @@ namespace Lanefront.App.Editor
             panelRect.anchorMax = new Vector2(0.5f, 0.5f);
             panelRect.anchoredPosition = Vector2.zero;
 
-            TMP_Text title = CreateTmpLabel("TitleLabel", panelRect, "Lanefront AR", 64f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white);
+            TMP_Text title = CreateTmpLabel("TitleLabel", panelRect, "ARRoyale", 64f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white);
             SetAnchoredRect(title.rectTransform, new Vector2(0f, 150f), new Vector2(860f, 90f));
 
             TMP_Text subtitle = CreateTmpLabel("SubtitleLabel", panelRect, "M0 Build Verification", 28f, FontStyles.Normal, TextAlignmentOptions.Center, new Color(0.82f, 0.88f, 0.94f));

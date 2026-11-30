@@ -9,7 +9,7 @@ namespace Lanefront.App.Editor
     /// <summary>Command-line and menu build helper for Android APK generation.</summary>
     public static class M0BuildRunner
     {
-        const string DefaultApkPath = "Builds/LanefrontAR-M0.apk";
+        const string DefaultApkPath = "Builds/ARRoyale-M0.apk";
 
         /// <summary>Builds an Android APK from the currently enabled scenes in EditorBuildSettings.</summary>
         [MenuItem("Lanefront/Build Android APK")]

@@ -3,7 +3,7 @@
 All unspecified implementation choices marked with `// ASSUMPTION:` in code are recorded here per GDD Section 1 Rule 8.
 
 ## M0 — Project Setup
-1. **Android Package Identifier & Product Name**: Used `com.lanefront.ar` and product name `Lanefront AR` (working title per GDD Section 13 open question) until final game name is confirmed.
+1. **Android Package Identifier & Product Name**: Product name set to `ARRoyale` (`com.arroyale.ar` package identifier; `Lanefront.*` assembly/namespace names retained per GDD Section 8 architecture).
 2. **Package Versions on Unity 6.3 LTS (`6000.3.28f1`)**: Selected `com.unity.xr.arfoundation` `6.5.0`, `com.unity.xr.arcore` `6.5.0`, `com.unity.xr.management` `4.6.0`, `com.unity.netcode.gameobjects` `2.13.1`, `com.unity.services.multiplayer` `2.3.0`, `com.unity.multiplayer.playmode` `2.0.2`, matching the Unity 6.3 template registry.
 3. **Additional Helper Packages**: Kept `com.unity.pipeline` (`1.0.1`) for Unity CLI editor inspection and added `com.unity.mobile.android-logcat` (`1.4.7`) for Section 11 Android logcat verification; removed unused `com.unity.ai.navigation`, `com.unity.visualscripting`, and `com.unity.cinemachine`.
 4. **Android Orientation**: Enabled `AutoRotation` restricted strictly to `LandscapeLeft` and `LandscapeRight` (portrait disabled) so players can hold phones naturally in landscape regardless of USB cable side.

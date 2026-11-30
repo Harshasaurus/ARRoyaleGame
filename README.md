@@ -1,4 +1,4 @@
-# Lanefront AR
+# ARRoyale
 
 Two-player AR tabletop lane-battler built in Unity 6 LTS (`6000.3.28f1`).
 

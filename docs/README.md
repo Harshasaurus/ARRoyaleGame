@@ -1,7 +1,7 @@
-# Lanefront AR — Project Documentation
+# ARRoyale — Project Documentation
 
 ## Overview
-Lanefront AR is a 3-minute, two-player tabletop AR lane-battler built on Unity 6 LTS (URP Mobile), AR Foundation 6, Netcode for GameObjects 2, and Unity Multiplayer Services.
+ARRoyale (working title in GDD: *Lanefront AR*) is a 3-minute, two-player tabletop AR lane-battler built on Unity 6 LTS (URP Mobile), AR Foundation 6, Netcode for GameObjects 2, and Unity Multiplayer Services.
 
 ## Milestone Status
 - [x] **M0 — Project Setup** (project skeleton, assemblies, Android/URP/ARCore config, CI workflow, `Boot`/`MainMenu`/`Match_AR` + Origin Spike, EditMode placeholder tests) — *pending on-device verification with two ARCore phones & GitHub Actions CI run*

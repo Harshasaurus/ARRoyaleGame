@@ -1,4 +1,4 @@
-# Architecture — Lanefront AR
+# Architecture — ARRoyale (`Lanefront.*`)
 
 ## Core Principle
 `Lanefront.Sim` is **pure C#** with `noEngineReferences: true` (no `UnityEngine`, no `MonoBehaviour`, no `Time.deltaTime`, no `UnityEngine.Random`). All dependencies point inward toward `Lanefront.Sim`.
