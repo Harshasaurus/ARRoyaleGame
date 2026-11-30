@@ -1,0 +1,754 @@
+using System;
+using Lanefront.Core;
+using Lanefront.Data;
+using Lanefront.Presentation;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace Lanefront.UI
+{
+    /// <summary>Clash Royale-inspired landscape edge-anchored HUD, Pause, Help, Result, and Debug views.</summary>
+    public sealed class MatchHudView : MonoBehaviour
+    {
+        [Header("Top Bar")]
+        [SerializeField] Button _pauseButton;
+        [SerializeField] Image _enemyBaseFill;
+        [SerializeField] TMP_Text _enemyBaseHpLabel;
+        [SerializeField] TMP_Text _timerLabel;
+        [SerializeField] GameObject _surgeBadge;
+        [SerializeField] Button _helpButton;
+        [SerializeField] Button _debugToggleButton;
+        [SerializeField] Button _resetCameraButton;
+
+        [Header("Bottom Bar")]
+        [SerializeField] RectTransform _bottomBarContainer;
+        [SerializeField] RectTransform _handDockRect;
+        [SerializeField] RectTransform _energySectionRect;
+        [SerializeField] Image _ownBaseFill;
+        [SerializeField] TMP_Text _ownBaseHpLabel;
+        [SerializeField] Image[] _energySegments = new Image[10];
+        [SerializeField] TMP_Text _energyNumberLabel;
+        [SerializeField] CardSlotView[] _cardSlots = new CardSlotView[4];
+        [SerializeField] Image _nextCardBg;
+        [SerializeField] TMP_Text _nextCardLabel;
+
+        [Header("Transient Banners")]
+        [SerializeField] GameObject _countdownBanner;
+        [SerializeField] TMP_Text _countdownLabel;
+        [SerializeField] GameObject _toastBanner;
+        [SerializeField] TMP_Text _toastLabel;
+
+        [Header("Modals")]
+        [SerializeField] GameObject _pauseOverlay;
+        [SerializeField] Button _resumeButton;
+        [SerializeField] Button _leftHandedToggleButton;
+        [SerializeField] TMP_Text _leftHandedButtonLabel;
+        [SerializeField] Button _pauseQuitButton;
+
+        [SerializeField] GameObject _helpOverlay;
+        [SerializeField] Button _helpCloseButton;
+
+        [SerializeField] GameObject _resultOverlay;
+        [SerializeField] TMP_Text _resultTitleLabel;
+        [SerializeField] TMP_Text _resultSubtitleLabel;
+        [SerializeField] TMP_Text _resultStatsLabel;
+        [SerializeField] Button _rematchButton;
+        [SerializeField] Button _resultMenuButton;
+
+        [Header("Debug Overlay")]
+        [SerializeField] GameObject _debugPanel;
+        [SerializeField] TMP_Text _debugMetricsLabel;
+
+        MatchPresentationFeed _feed;
+        HudPresenter _presenter;
+        ISettingsService _settings;
+
+        float _toastTimer;
+        int _lastEnemyHp = -1;
+        int _lastOwnHp = -1;
+        int _lastSecDisplay = -1;
+        bool _lastSuddenDeath;
+        int _lastEnergyInt = -1;
+        int _lastCountdownInt = -1;
+        byte _lastNextCardId = 255;
+        PresentationPhase _lastPhase = (PresentationPhase)255;
+        float _debugSampleTimer;
+        float _fpsSmoothed = 60f;
+        int _tripleTapCount;
+        float _tripleTapTimer;
+        readonly char[] _debugBuffer = new char[256];
+
+        public HudPresenter Presenter => _presenter;
+        public bool IsResultVisible => _resultOverlay != null && _resultOverlay.activeSelf;
+        public bool IsPauseVisible => _pauseOverlay != null && _pauseOverlay.activeSelf;
+        public bool IsToastVisible => _toastBanner != null && _toastBanner.activeSelf;
+        public bool IsDebugVisible => _debugPanel != null && _debugPanel.activeSelf;
+        public string ResultTitleText => _resultTitleLabel != null ? _resultTitleLabel.text : string.Empty;
+        public string ToastText => _toastLabel != null ? _toastLabel.text : string.Empty;
+        public string TimerText => _timerLabel != null ? _timerLabel.text : string.Empty;
+        public event Action BackToMenuRequested;
+        public event Action ResetCameraRequested;
+        public event Action<int, Vector2> CardDragMoved;
+        public event Action<int, Vector2> CardDragReleased;
+
+        /// <summary>Initializes serialized UI references built cleanly by scene setup tools.</summary>
+        public void AssignGeneratedReferences(
+            Button pauseButton,
+            Image enemyBaseFill,
+            TMP_Text enemyBaseHpLabel,
+            TMP_Text timerLabel,
+            GameObject surgeBadge,
+            Button helpButton,
+            Button debugToggleButton,
+            Button resetCameraButton,
+            RectTransform bottomBarContainer,
+            RectTransform handDockRect,
+            RectTransform energySectionRect,
+            Image ownBaseFill,
+            TMP_Text ownBaseHpLabel,
+            Image[] energySegments,
+            TMP_Text energyNumberLabel,
+            CardSlotView[] cardSlots,
+            Image nextCardBg,
+            TMP_Text nextCardLabel,
+            GameObject countdownBanner,
+            TMP_Text countdownLabel,
+            GameObject toastBanner,
+            TMP_Text toastLabel,
+            GameObject pauseOverlay,
+            Button resumeButton,
+            Button leftHandedToggleButton,
+            TMP_Text leftHandedButtonLabel,
+            Button pauseQuitButton,
+            GameObject helpOverlay,
+            Button helpCloseButton,
+            GameObject resultOverlay,
+            TMP_Text resultTitleLabel,
+            TMP_Text resultSubtitleLabel,
+            TMP_Text resultStatsLabel,
+            Button rematchButton,
+            Button resultMenuButton,
+            GameObject debugPanel,
+            TMP_Text debugMetricsLabel)
+        {
+            _pauseButton = pauseButton;
+            _enemyBaseFill = enemyBaseFill;
+            _enemyBaseHpLabel = enemyBaseHpLabel;
+            _timerLabel = timerLabel;
+            _surgeBadge = surgeBadge;
+            _helpButton = helpButton;
+            _debugToggleButton = debugToggleButton;
+            _resetCameraButton = resetCameraButton;
+            _bottomBarContainer = bottomBarContainer;
+            _handDockRect = handDockRect;
+            _energySectionRect = energySectionRect;
+            _ownBaseFill = ownBaseFill;
+            _ownBaseHpLabel = ownBaseHpLabel;
+            _energySegments = energySegments;
+            _energyNumberLabel = energyNumberLabel;
+            _cardSlots = cardSlots;
+            _nextCardBg = nextCardBg;
+            _nextCardLabel = nextCardLabel;
+            _countdownBanner = countdownBanner;
+            _countdownLabel = countdownLabel;
+            _toastBanner = toastBanner;
+            _toastLabel = toastLabel;
+            _pauseOverlay = pauseOverlay;
+            _resumeButton = resumeButton;
+            _leftHandedToggleButton = leftHandedToggleButton;
+            _leftHandedButtonLabel = leftHandedButtonLabel;
+            _pauseQuitButton = pauseQuitButton;
+            _helpOverlay = helpOverlay;
+            _helpCloseButton = helpCloseButton;
+            _resultOverlay = resultOverlay;
+            _resultTitleLabel = resultTitleLabel;
+            _resultSubtitleLabel = resultSubtitleLabel;
+            _resultStatsLabel = resultStatsLabel;
+            _rematchButton = rematchButton;
+            _resultMenuButton = resultMenuButton;
+            _debugPanel = debugPanel;
+            _debugMetricsLabel = debugMetricsLabel;
+        }
+
+        /// <summary>Wires presenter, presentation feed, and settings from MatchInstaller.</summary>
+        public void Bind(MatchPresentationFeed feed, HudPresenter presenter, ISettingsService settings)
+        {
+            Unwire();
+            _feed = feed;
+            _presenter = presenter;
+            _settings = settings;
+
+            if (_presenter != null)
+            {
+                _presenter.ViewDirty += RefreshAll;
+                _presenter.RejectionFeedback += HandleRejectionFeedback;
+                _presenter.BannerToast += ShowToast;
+            }
+
+            for (int i = 0; i < _cardSlots.Length; i++)
+            {
+                if (_cardSlots[i] == null)
+                {
+                    continue;
+                }
+
+                _cardSlots[i].Tapped += HandleSlotTapped;
+                _cardSlots[i].DragMoved += HandleSlotDragMoved;
+                _cardSlots[i].DragReleased += HandleSlotDragReleased;
+            }
+
+            if (_pauseButton != null) _pauseButton.onClick.AddListener(HandlePauseClicked);
+            if (_helpButton != null) _helpButton.onClick.AddListener(HandleHelpClicked);
+            if (_debugToggleButton != null) _debugToggleButton.onClick.AddListener(HandleDebugToggleClicked);
+            if (_resetCameraButton != null) _resetCameraButton.onClick.AddListener(HandleResetCamClicked);
+            if (_resumeButton != null) _resumeButton.onClick.AddListener(HandleResumeClicked);
+            if (_leftHandedToggleButton != null) _leftHandedToggleButton.onClick.AddListener(HandleLeftHandedToggle);
+            if (_pauseQuitButton != null) _pauseQuitButton.onClick.AddListener(HandleQuitToMenuClicked);
+            if (_helpCloseButton != null) _helpCloseButton.onClick.AddListener(HandleHelpClicked);
+            if (_rematchButton != null) _rematchButton.onClick.AddListener(HandleRematchClicked);
+            if (_resultMenuButton != null) _resultMenuButton.onClick.AddListener(HandleQuitToMenuClicked);
+
+            ApplyLayoutPreference();
+            ApplyDebugVisibility();
+            ForceResetDisplayCache();
+            RefreshAll();
+        }
+
+        void OnDestroy()
+        {
+            Unwire();
+        }
+
+        void Unwire()
+        {
+            if (_presenter != null)
+            {
+                _presenter.ViewDirty -= RefreshAll;
+                _presenter.RejectionFeedback -= HandleRejectionFeedback;
+                _presenter.BannerToast -= ShowToast;
+            }
+
+            for (int i = 0; i < _cardSlots.Length; i++)
+            {
+                if (_cardSlots[i] == null)
+                {
+                    continue;
+                }
+
+                _cardSlots[i].Tapped -= HandleSlotTapped;
+                _cardSlots[i].DragMoved -= HandleSlotDragMoved;
+                _cardSlots[i].DragReleased -= HandleSlotDragReleased;
+            }
+
+            if (_pauseButton != null) _pauseButton.onClick.RemoveListener(HandlePauseClicked);
+            if (_helpButton != null) _helpButton.onClick.RemoveListener(HandleHelpClicked);
+            if (_debugToggleButton != null) _debugToggleButton.onClick.RemoveListener(HandleDebugToggleClicked);
+            if (_resetCameraButton != null) _resetCameraButton.onClick.RemoveListener(HandleResetCamClicked);
+            if (_resumeButton != null) _resumeButton.onClick.RemoveListener(HandleResumeClicked);
+            if (_leftHandedToggleButton != null) _leftHandedToggleButton.onClick.RemoveListener(HandleLeftHandedToggle);
+            if (_pauseQuitButton != null) _pauseQuitButton.onClick.RemoveListener(HandleQuitToMenuClicked);
+            if (_helpCloseButton != null) _helpCloseButton.onClick.RemoveListener(HandleHelpClicked);
+            if (_rematchButton != null) _rematchButton.onClick.RemoveListener(HandleRematchClicked);
+            if (_resultMenuButton != null) _resultMenuButton.onClick.RemoveListener(HandleQuitToMenuClicked);
+        }
+
+        void Update()
+        {
+            if (_toastTimer > 0f)
+            {
+                _toastTimer -= Time.unscaledDeltaTime;
+                if (_toastTimer <= 0f && _toastBanner != null)
+                {
+                    _toastBanner.SetActive(false);
+                }
+            }
+
+            if (_tripleTapTimer > 0f)
+            {
+                _tripleTapTimer -= Time.unscaledDeltaTime;
+                if (_tripleTapTimer <= 0f)
+                {
+                    _tripleTapCount = 0;
+                }
+            }
+
+            if (Time.unscaledDeltaTime > 0.0001f)
+            {
+                float instantFps = 1f / Time.unscaledDeltaTime;
+                _fpsSmoothed = _fpsSmoothed * 0.9f + instantFps * 0.1f;
+            }
+
+            RefreshEnergyBarSmooth();
+            UpdateDebugOverlay(Time.unscaledDeltaTime);
+        }
+
+        /// <summary>Registers triple-tap gesture on corner or debug pill to toggle diagnostic overlay.</summary>
+        public void RegisterTripleTapCorner()
+        {
+            _tripleTapCount++;
+            _tripleTapTimer = 0.7f;
+            if (_tripleTapCount >= 3)
+            {
+                _tripleTapCount = 0;
+                HandleDebugToggleClicked();
+            }
+        }
+
+        /// <summary>Shows a temporary top-center toast notification (e.g., rejection reason, Surge).</summary>
+        public void ShowToast(string message)
+        {
+            if (_toastBanner == null || _toastLabel == null)
+            {
+                return;
+            }
+
+            _toastLabel.text = message;
+            _toastBanner.SetActive(true);
+            _toastTimer = 1.6f;
+        }
+
+        void RefreshAll()
+        {
+            if (_feed == null || _presenter == null)
+            {
+                return;
+            }
+
+            if (_pauseButton != null)
+            {
+                _pauseButton.gameObject.SetActive(_feed.CanPauseLocally && _feed.Phase != PresentationPhase.Ended);
+            }
+
+            RefreshBaseBars();
+            RefreshTimerAndCountdown();
+            RefreshCardsAndNext();
+            RefreshOverlays();
+        }
+
+        void RefreshBaseBars()
+        {
+            float enemyHp = _feed.LocalPlayerSlot == 0 ? _feed.BaseHpB : _feed.BaseHpA;
+            float enemyMax = _feed.LocalPlayerSlot == 0 ? _feed.BaseMaxHpB : _feed.BaseMaxHpA;
+            float ownHp = _feed.LocalPlayerSlot == 0 ? _feed.BaseHpA : _feed.BaseHpB;
+            float ownMax = _feed.LocalPlayerSlot == 0 ? _feed.BaseMaxHpA : _feed.BaseMaxHpB;
+
+            if (_enemyBaseFill != null && enemyMax > 0f)
+            {
+                _enemyBaseFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(enemyHp / enemyMax), 1f);
+            }
+
+            int enemyInt = Mathf.Max(0, Mathf.CeilToInt(enemyHp));
+            if (enemyInt != _lastEnemyHp && _enemyBaseHpLabel != null)
+            {
+                _lastEnemyHp = enemyInt;
+                _enemyBaseHpLabel.SetText("{0}", enemyInt);
+            }
+
+            if (_ownBaseFill != null && ownMax > 0f)
+            {
+                _ownBaseFill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(ownHp / ownMax), 1f);
+            }
+
+            int ownInt = Mathf.Max(0, Mathf.CeilToInt(ownHp));
+            if (ownInt != _lastOwnHp && _ownBaseHpLabel != null)
+            {
+                _lastOwnHp = ownInt;
+                _ownBaseHpLabel.SetText("{0}", ownInt);
+            }
+        }
+
+        void RefreshTimerAndCountdown()
+        {
+            if (_surgeBadge != null)
+            {
+                _surgeBadge.SetActive(_feed.SurgeActive && _feed.Phase != PresentationPhase.Ended);
+            }
+
+            bool isCountdown = _feed.Phase == PresentationPhase.Countdown;
+            if (_countdownBanner != null)
+            {
+                _countdownBanner.SetActive(isCountdown);
+            }
+
+            if (isCountdown && _countdownLabel != null)
+            {
+                int secUp = Mathf.Max(1, Mathf.CeilToInt(_feed.CountdownRemaining));
+                if (secUp != _lastCountdownInt)
+                {
+                    _lastCountdownInt = secUp;
+                    _countdownLabel.SetText("{0}", secUp);
+                }
+            }
+
+            bool isSd = _feed.Phase == PresentationPhase.SuddenDeath;
+            float remaining = isSd
+                ? Mathf.Max(0f, _feed.SuddenDeathDurationSeconds - _feed.SuddenDeathElapsedSeconds)
+                : Mathf.Max(0f, _feed.RegulationDurationSeconds - _feed.ElapsedSeconds);
+
+            int totalSec = Mathf.CeilToInt(remaining);
+            if (totalSec != _lastSecDisplay || isSd != _lastSuddenDeath)
+            {
+                _lastSecDisplay = totalSec;
+                _lastSuddenDeath = isSd;
+                int min = totalSec / 60;
+                int sec = totalSec % 60;
+                if (_timerLabel != null)
+                {
+                    if (isSd)
+                    {
+                        _timerLabel.SetText("SD {0}:{1:00}", min, sec);
+                    }
+                    else
+                    {
+                        _timerLabel.SetText("{0:00}:{1:00}", min, sec);
+                    }
+                }
+            }
+        }
+
+        void RefreshEnergyBarSmooth()
+        {
+            if (_feed == null)
+            {
+                return;
+            }
+
+            float e = _feed.Energy;
+            int floorEnergy = Mathf.Clamp(Mathf.FloorToInt(e + 1e-4f), 0, 10);
+
+            if (floorEnergy != _lastEnergyInt && _energyNumberLabel != null)
+            {
+                _lastEnergyInt = floorEnergy;
+                _energyNumberLabel.SetText("{0}", floorEnergy);
+            }
+
+            for (int i = 0; i < _energySegments.Length; i++)
+            {
+                Image seg = _energySegments[i];
+                if (seg == null)
+                {
+                    continue;
+                }
+
+                float segFrac = Mathf.Clamp01(e - i);
+                if (segFrac >= 0.999f)
+                {
+                    seg.color = _feed.SurgeActive
+                        ? new Color(0.92f, 0.45f, 1.0f, 1f)
+                        : new Color(0.714f, 0.424f, 1.0f, 1f);
+                }
+                else if (segFrac > 0.02f)
+                {
+                    seg.color = Color.Lerp(new Color(0.14f, 0.16f, 0.24f, 0.92f), new Color(0.55f, 0.30f, 0.85f, 1f), segFrac);
+                }
+                else
+                {
+                    seg.color = new Color(0.10f, 0.12f, 0.20f, 0.92f);
+                }
+            }
+        }
+
+        void RefreshCardsAndNext()
+        {
+            float energy = _feed.Energy;
+            for (int i = 0; i < _cardSlots.Length; i++)
+            {
+                CardSlotView slot = _cardSlots[i];
+                if (slot == null)
+                {
+                    continue;
+                }
+
+                CardDefinition def = _feed.GetCardDefinition(_feed.GetHandCardId(i));
+                slot.Bind(def, energy, _presenter.SelectedSlot == i);
+            }
+
+            if (_feed.NextCardId != _lastNextCardId)
+            {
+                _lastNextCardId = _feed.NextCardId;
+                CardDefinition nextDef = _feed.GetCardDefinition(_feed.NextCardId);
+                if (nextDef != null)
+                {
+                    if (_nextCardBg != null) _nextCardBg.color = nextDef.AccentColor;
+                    if (_nextCardLabel != null) _nextCardLabel.text = $"{nextDef.Cost}  {nextDef.DisplayName}";
+                }
+            }
+        }
+
+        void RefreshOverlays()
+        {
+            if (_pauseOverlay != null)
+            {
+                _pauseOverlay.SetActive(_presenter.PauseMenuOpen && _feed.Phase != PresentationPhase.Ended);
+            }
+
+            if (_helpOverlay != null)
+            {
+                _helpOverlay.SetActive(_presenter.HelpOpen && _feed.Phase != PresentationPhase.Ended);
+            }
+
+            bool ended = _feed.Phase == PresentationPhase.Ended;
+            if (_resultOverlay != null && (_resultOverlay.activeSelf != ended || _lastPhase != _feed.Phase))
+            {
+                _resultOverlay.SetActive(ended);
+                if (ended)
+                {
+                    PopulateResultModal();
+                }
+            }
+
+            _lastPhase = _feed.Phase;
+        }
+
+        void PopulateResultModal()
+        {
+            bool isDraw = _feed.WinnerSlot == 255;
+            bool isVictory = !isDraw && _feed.WinnerSlot == _feed.LocalPlayerSlot;
+
+            if (_resultTitleLabel != null)
+            {
+                _resultTitleLabel.text = isDraw ? "DRAW" : (isVictory ? "VICTORY!" : "DEFEAT");
+                _resultTitleLabel.color = isDraw
+                    ? new Color(0.85f, 0.90f, 0.96f)
+                    : (isVictory ? new Color(1.0f, 0.86f, 0.25f) : new Color(0.95f, 0.35f, 0.32f));
+            }
+
+            if (_resultSubtitleLabel != null)
+            {
+                _resultSubtitleLabel.text = _feed.EndReason switch
+                {
+                    PresentationEndReason.BaseDestroyed => isDraw ? "Both bases fell together!" : (isVictory ? "Enemy base destroyed!" : "Your base was destroyed."),
+                    PresentationEndReason.TimeExpired => isVictory ? "More Base HP at time expiration!" : "Enemy held higher Base HP.",
+                    PresentationEndReason.SuddenDeathDamage => isVictory ? "Sudden Death strike won the match!" : "Enemy landed Sudden Death strike.",
+                    PresentationEndReason.SuddenDeathTimeoutDraw => "Sudden Death time expired with tied Base HP.",
+                    PresentationEndReason.Quit => "Match forfeited.",
+                    _ => "Match complete."
+                };
+            }
+
+            if (_resultStatsLabel != null)
+            {
+                int myHp = Mathf.Max(0, Mathf.CeilToInt(_feed.LocalPlayerSlot == 0 ? _feed.BaseHpA : _feed.BaseHpB));
+                int oppHp = Mathf.Max(0, Mathf.CeilToInt(_feed.LocalPlayerSlot == 0 ? _feed.BaseHpB : _feed.BaseHpA));
+                _resultStatsLabel.SetText(
+                    "Your Base: {0} HP   |   Enemy Base: {1} HP\nCards Played: {2}   |   Units Lost: {3}   |   Defeated: {4}",
+                    myHp, oppHp, _feed.PlayerUnitsPlayed, _feed.PlayerUnitsLost, _feed.EnemyUnitsDestroyed);
+            }
+        }
+
+        void UpdateDebugOverlay(float dt)
+        {
+            if (_debugPanel == null || !_debugPanel.activeSelf || _feed == null || _debugMetricsLabel == null)
+            {
+                return;
+            }
+
+            _debugSampleTimer += dt;
+            if (_debugSampleTimer < 0.15f)
+            {
+                return;
+            }
+
+            _debugSampleTimer = 0f;
+            int gcKb = Mathf.RoundToInt(UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong() / 1024f);
+            Vector3 wp = _feed.DebugUnitWorldPos;
+
+            int len = 0;
+            AppendAscii(_debugBuffer, ref len, "FPS: ");
+            AppendInt(_debugBuffer, ref len, Mathf.RoundToInt(_fpsSmoothed));
+            AppendAscii(_debugBuffer, ref len, "  Tick: ");
+            AppendInt(_debugBuffer, ref len, (int)_feed.LatestTick);
+            AppendAscii(_debugBuffer, ref len, "  Units: ");
+            AppendInt(_debugBuffer, ref len, _feed.ActiveUnitCount);
+            AppendAscii(_debugBuffer, ref len, "  Heap: ");
+            AppendInt(_debugBuffer, ref len, gcKb);
+            AppendAscii(_debugBuffer, ref len, " KB\nSample Unit#");
+            AppendInt(_debugBuffer, ref len, _feed.DebugUnitId);
+            AppendAscii(_debugBuffer, ref len, "  s(auth/interp): ");
+            AppendFixed(_debugBuffer, ref len, _feed.DebugUnitAuthS, 2);
+            AppendAscii(_debugBuffer, ref len, " / ");
+            AppendFixed(_debugBuffer, ref len, _feed.DebugUnitInterpS, 2);
+            AppendAscii(_debugBuffer, ref len, "\nWorld: (");
+            AppendFixed(_debugBuffer, ref len, wp.x, 3);
+            AppendAscii(_debugBuffer, ref len, ", ");
+            AppendFixed(_debugBuffer, ref len, wp.y, 3);
+            AppendAscii(_debugBuffer, ref len, ", ");
+            AppendFixed(_debugBuffer, ref len, wp.z, 3);
+            AppendAscii(_debugBuffer, ref len, ")");
+            _debugMetricsLabel.SetCharArray(_debugBuffer, 0, len);
+        }
+
+        static void AppendAscii(char[] buf, ref int len, string text)
+        {
+            for (int i = 0; i < text.Length && len < buf.Length; i++)
+            {
+                buf[len++] = text[i];
+            }
+        }
+
+        static void AppendInt(char[] buf, ref int len, int value)
+        {
+            if (value < 0)
+            {
+                if (len < buf.Length)
+                {
+                    buf[len++] = '-';
+                }
+                value = value == int.MinValue ? int.MaxValue : -value;
+            }
+
+            if (value == 0)
+            {
+                if (len < buf.Length)
+                {
+                    buf[len++] = '0';
+                }
+                return;
+            }
+
+            int start = len;
+            while (value > 0 && len < buf.Length)
+            {
+                buf[len++] = (char)('0' + (value % 10));
+                value /= 10;
+            }
+
+            int end = len - 1;
+            while (start < end)
+            {
+                char tmp = buf[start];
+                buf[start++] = buf[end];
+                buf[end--] = tmp;
+            }
+        }
+
+        static void AppendFixed(char[] buf, ref int len, float value, int decimals)
+        {
+            if (value < 0f)
+            {
+                if (len < buf.Length)
+                {
+                    buf[len++] = '-';
+                }
+                value = -value;
+            }
+
+            int scale = decimals == 3 ? 1000 : 100;
+            int scaled = Mathf.RoundToInt(value * scale);
+            int whole = scaled / scale;
+            int frac = scaled % scale;
+            AppendInt(buf, ref len, whole);
+            if (len < buf.Length)
+            {
+                buf[len++] = '.';
+            }
+
+            for (int div = scale / 10; div >= 1 && len < buf.Length; div /= 10)
+            {
+                buf[len++] = (char)('0' + ((frac / div) % 10));
+            }
+        }
+
+        void ApplyLayoutPreference()
+        {
+            if (_settings == null || _handDockRect == null || _energySectionRect == null)
+            {
+                return;
+            }
+
+            bool leftHanded = _settings.LeftHandedLayout;
+            _handDockRect.anchorMin = leftHanded ? new Vector2(0f, 0f) : new Vector2(0.32f, 0f);
+            _handDockRect.anchorMax = leftHanded ? new Vector2(0.68f, 1f) : new Vector2(1f, 1f);
+            _energySectionRect.anchorMin = leftHanded ? new Vector2(0.68f, 0f) : new Vector2(0f, 0f);
+            _energySectionRect.anchorMax = leftHanded ? new Vector2(1f, 1f) : new Vector2(0.32f, 1f);
+
+            if (_leftHandedButtonLabel != null)
+            {
+                _leftHandedButtonLabel.text = leftHanded ? "Left-Handed: ON" : "Left-Handed: OFF";
+            }
+        }
+
+        void ApplyDebugVisibility()
+        {
+            if (_debugPanel != null)
+            {
+                bool show = _settings != null && _settings.DebugOverlayEnabled;
+                _debugPanel.SetActive(show);
+            }
+        }
+
+        void ForceResetDisplayCache()
+        {
+            _lastEnemyHp = -1;
+            _lastOwnHp = -1;
+            _lastSecDisplay = -1;
+            _lastEnergyInt = -1;
+            _lastCountdownInt = -1;
+            _lastNextCardId = 255;
+            _lastPhase = (PresentationPhase)255;
+        }
+
+        void HandleSlotTapped(int slotIndex) => _presenter?.SelectSlot(slotIndex);
+        void HandleSlotDragMoved(int slotIndex, Vector2 screenPos)
+        {
+            if (_presenter != null && _presenter.SelectedSlot != slotIndex)
+            {
+                _presenter.SelectSlot(slotIndex);
+            }
+            CardDragMoved?.Invoke(slotIndex, screenPos);
+        }
+        void HandleSlotDragReleased(int slotIndex, Vector2 screenPos) => CardDragReleased?.Invoke(slotIndex, screenPos);
+
+        void HandleRejectionFeedback(int slotIndex, PresentationRejectReason reason, string msg)
+        {
+            if (slotIndex >= 0 && slotIndex < _cardSlots.Length && _cardSlots[slotIndex] != null)
+            {
+                _cardSlots[slotIndex].TriggerRejectShake();
+            }
+        }
+
+        void HandlePauseClicked() => _presenter?.TogglePause();
+        void HandleResumeClicked() => _presenter?.ResumeGame();
+        void HandleHelpClicked() => _presenter?.ToggleHelp();
+        void HandleResetCamClicked() => ResetCameraRequested?.Invoke();
+
+        void HandleDebugToggleClicked()
+        {
+            if (_settings != null)
+            {
+                _settings.DebugOverlayEnabled = !_settings.DebugOverlayEnabled;
+                _settings.Save();
+                ApplyDebugVisibility();
+            }
+            else if (_debugPanel != null)
+            {
+                _debugPanel.SetActive(!_debugPanel.activeSelf);
+            }
+        }
+
+        void HandleLeftHandedToggle()
+        {
+            if (_settings == null)
+            {
+                return;
+            }
+
+            _settings.LeftHandedLayout = !_settings.LeftHandedLayout;
+            _settings.Save();
+            ApplyLayoutPreference();
+        }
+
+        void HandleRematchClicked()
+        {
+            ForceResetDisplayCache();
+            _presenter?.RequestRematch();
+        }
+
+        void HandleQuitToMenuClicked()
+        {
+            _presenter?.RequestQuitMatch();
+            BackToMenuRequested?.Invoke();
+        }
+    }
+}

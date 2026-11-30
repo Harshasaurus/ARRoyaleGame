@@ -1,0 +1,175 @@
+using Lanefront.Sim;
+using UnityEngine;
+
+namespace Lanefront.Presentation
+{
+    /// <summary>Tabletop diorama board mesh, river/bridges, BattlefieldInput plane, and interactive lane deploy highlights.</summary>
+    public sealed class ArenaBoardView : MonoBehaviour
+    {
+        readonly Renderer[] _deployHighlightRenderers = new Renderer[3];
+        Renderer _surgeRimRenderer;
+        MaterialPropertyBlock _block;
+        BoxCollider _inputCollider;
+
+        Color _baseWoodTint;
+        bool _highlightActive;
+        int _hoveredLane = -1;
+        bool _hoveredValid;
+
+        static readonly Color IdleZoneColor = new Color(0.18f, 0.62f, 1.0f, 0.20f);
+        static readonly Color ValidZoneColor = new Color(0.22f, 0.94f, 0.45f, 0.44f);
+        static readonly Color InvalidZoneColor = new Color(0.95f, 0.24f, 0.24f, 0.40f);
+        static readonly Color SurgeRimColor = new Color(0.714f, 0.424f, 1.0f, 1f); // #B66CFF
+
+        public BoxCollider InputCollider => _inputCollider;
+
+        /// <summary>Generates the complete miniature tabletop arena under BattlefieldRoot.</summary>
+        public static ArenaBoardView Create(Transform battlefieldRoot, in MatchRules rules, byte localPlayerSlot)
+        {
+            var boardGo = new GameObject("ArenaBoardView");
+            boardGo.transform.SetParent(battlefieldRoot, false);
+            var view = boardGo.AddComponent<ArenaBoardView>();
+            view.BuildBoard(in rules, localPlayerSlot);
+            return view;
+        }
+
+        void BuildBoard(in MatchRules rules, byte localPlayerSlot)
+        {
+            _block = new MaterialPropertyBlock();
+            _baseWoodTint = MiniVisualMaterials.WoodColor;
+
+            Material opaqueLit = MiniVisualMaterials.GetSharedOpaqueLit();
+            Material transparent = MiniVisualMaterials.GetSharedTransparent();
+
+            float length = rules.LaneLength;
+            float spacing = rules.LaneSpacing;
+            float boardWidth = rules.LaneCount * spacing + 2.2f;
+            float boardLength = length + 2.6f;
+
+            // Wooden diorama base slab
+            GameObject wood = CreateBox("WoodenFrame", transform, new Vector3(0f, -0.18f, 0f), new Vector3(boardWidth, 0.36f, boardLength), opaqueLit, _baseWoodTint);
+            _surgeRimRenderer = wood.GetComponent<MeshRenderer>();
+
+            // Grass top bed
+            CreateBox("GrassSurface", transform, new Vector3(0f, -0.02f, 0f), new Vector3(boardWidth - 0.8f, 0.06f, boardLength - 0.8f), opaqueLit, MiniVisualMaterials.GrassColor);
+
+            // Three stone lanes from A base (s=0) to B base (s=16)
+            float centerLane = (rules.LaneCount - 1) * 0.5f;
+            for (int lane = 0; lane < rules.LaneCount; lane++)
+            {
+                float x = (lane - centerLane) * spacing;
+                CreateBox($"StoneLane_{lane}", transform, new Vector3(x, 0.01f, 0f), new Vector3(1.55f, 0.03f, length), opaqueLit, MiniVisualMaterials.StoneColor);
+
+                // Subtle center dividing dashes & bridge timber at river (s = 7..9 -> local z = -1..+1)
+                CreateBox($"Bridge_{lane}", transform, new Vector3(x, 0.045f, 0f), new Vector3(1.75f, 0.06f, 2.2f), opaqueLit, Color.Lerp(_baseWoodTint, Color.white, 0.16f));
+            }
+
+            // Center River across s = 7..9 (local Z = -1..+1)
+            CreateBox("River", transform, new Vector3(0f, 0.018f, 0f), new Vector3(boardWidth - 0.9f, 0.022f, 2.0f), opaqueLit, MiniVisualMaterials.RiverColor);
+
+            // Input raycast plane matching full arena extent
+            var inputPlaneGo = new GameObject("BattlefieldInput");
+            inputPlaneGo.transform.SetParent(transform, false);
+            inputPlaneGo.transform.localPosition = new Vector3(0f, 0.025f, 0f);
+            _inputCollider = inputPlaneGo.AddComponent<BoxCollider>();
+            _inputCollider.size = new Vector3(boardWidth - 0.4f, 0.05f, length + 0.6f);
+
+            // Lane deploy zone highlight quads for the local player's side
+            float zoneMin = localPlayerSlot == SimConstants.OwnerA ? rules.DeployZoneMinA : rules.DeployZoneMinB;
+            float zoneMax = localPlayerSlot == SimConstants.OwnerA ? rules.DeployZoneMaxA : rules.DeployZoneMaxB;
+            float zoneCenterS = (zoneMin + zoneMax) * 0.5f;
+            float zoneSpan = Mathf.Max(0.5f, zoneMax - zoneMin);
+            float zoneLocalZ = zoneCenterS - length * 0.5f;
+
+            for (int lane = 0; lane < rules.LaneCount; lane++)
+            {
+                float x = (lane - centerLane) * spacing;
+                GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                quad.name = $"DeployHighlight_Lane{lane}";
+                Collider col = quad.GetComponent<Collider>();
+                if (col != null)
+                {
+                    Destroy(col);
+                }
+
+                quad.transform.SetParent(transform, false);
+                quad.transform.localPosition = new Vector3(x, 0.06f, zoneLocalZ);
+                quad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                quad.transform.localScale = new Vector3(1.65f, zoneSpan, 1f);
+
+                Renderer r = quad.GetComponent<MeshRenderer>();
+                r.sharedMaterial = transparent;
+                _deployHighlightRenderers[lane] = r;
+                quad.SetActive(false);
+            }
+        }
+
+        /// <summary>Updates deploy-zone lane highlights when a card is selected/dragged or idle.</summary>
+        public void SetDeployHighlight(bool active, int hoveredLane, bool isValidDrop)
+        {
+            if (_highlightActive == active && _hoveredLane == hoveredLane && _hoveredValid == isValidDrop)
+            {
+                return;
+            }
+
+            _highlightActive = active;
+            _hoveredLane = hoveredLane;
+            _hoveredValid = isValidDrop;
+
+            for (int lane = 0; lane < _deployHighlightRenderers.Length; lane++)
+            {
+                Renderer r = _deployHighlightRenderers[lane];
+                if (r == null)
+                {
+                    continue;
+                }
+
+                r.gameObject.SetActive(active);
+                if (!active)
+                {
+                    continue;
+                }
+
+                Color c = lane == hoveredLane ? (isValidDrop ? ValidZoneColor : InvalidZoneColor) : IdleZoneColor;
+                MiniVisualMaterials.SetRendererColor(r, _block, c);
+            }
+        }
+
+        /// <summary>Pulses board wood rim gently purple during final-minute Surge or Sudden Death.</summary>
+        public void UpdateSurgeEffect(bool surgeActive, float timeSeconds)
+        {
+            if (_surgeRimRenderer == null)
+            {
+                return;
+            }
+
+            if (!surgeActive)
+            {
+                MiniVisualMaterials.SetRendererColor(_surgeRimRenderer, _block, _baseWoodTint);
+                return;
+            }
+
+            float pulse = 0.25f + 0.25f * Mathf.Sin(timeSeconds * 4.5f);
+            MiniVisualMaterials.SetRendererColor(_surgeRimRenderer, _block, Color.Lerp(_baseWoodTint, SurgeRimColor, pulse));
+        }
+
+        GameObject CreateBox(string objName, Transform parent, Vector3 localPos, Vector3 scale, Material mat, Color color)
+        {
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = objName;
+            Collider col = go.GetComponent<Collider>();
+            if (col != null)
+            {
+                Destroy(col);
+            }
+
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = scale;
+            Renderer r = go.GetComponent<MeshRenderer>();
+            r.sharedMaterial = mat;
+            MiniVisualMaterials.SetRendererColor(r, _block, color);
+            return go;
+        }
+    }
+}

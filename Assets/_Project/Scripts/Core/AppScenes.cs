@@ -5,6 +5,7 @@ namespace Lanefront.Core
     {
         public const string Boot = "Boot";
         public const string MainMenu = "MainMenu";
+        public const string MatchFlat = "Match_Flat";
         public const string MatchAr = "Match_AR";
     }
 }

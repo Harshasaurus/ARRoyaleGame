@@ -6,7 +6,7 @@ ARRoyale (working title in GDD: *Lanefront AR*) is a 3-minute, two-player tablet
 ## Milestone Status
 - [x] **M0 — Project Setup** (project skeleton, assemblies, Android/URP/ARCore config, CI workflow, `Boot`/`MainMenu`/`Match_AR` + Origin Spike, EditMode placeholder tests) — *pending on-device verification with two ARCore phones & GitHub Actions CI run*
 - [x] **M1 — Simulation Core & Tests** (`Lanefront.Sim` 9-system 20 Hz engine, `Lanefront.Sim.Ai` + 100-match balance harness, `Lanefront.Data` ScriptableObjects/baker/build validator, EditMode test suite, `docs/BalanceLog.md` with all 8 cards in 42%–58%)
-- [ ] **M2 — Flat Playable Version**
+- [x] **M2 — Flat Playable Version** (`Match_Flat` + Clash-styled `MainMenu`, `SimRunner` 20 Hz/10 Hz + `LocalMatchLink`/`ReplayMatchLink`, `ClientReplica` 150 ms interp + 250 ms extrap cap, `BattlefieldMapper`, pooled `UnitView`/`ProjectileVisual`/`HealthBarView`, procedural tabletop diorama + 8 distinct silhouettes, `HudPresenter` + `MatchHudView` + triple-tap debug overlay, `0 B` steady-state GC verified in EditMode & PlayMode tests)
 - [ ] **M3 — AR Layer**
 - [ ] **M4 — Multiplayer**
 - [ ] **M5 — Game Feel & Polish**
