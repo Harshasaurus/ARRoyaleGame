@@ -640,6 +640,10 @@ namespace Lanefront.App.Editor
             if (font != null)
             {
                 tmp.font = font;
+                if (font.material != null)
+                {
+                    tmp.fontSharedMaterial = font.material;
+                }
             }
             return tmp;
         }
