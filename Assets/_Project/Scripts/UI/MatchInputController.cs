@@ -1,3 +1,4 @@
+using Lanefront.Core;
 using Lanefront.Data;
 using Lanefront.Presentation;
 using UnityEngine;
@@ -17,6 +18,8 @@ namespace Lanefront.UI
         HudPresenter _presenter;
         MatchHudView _hudView;
         OrbitCameraController _orbitCamera;
+        IArSurfacePlacer _surfacePlacer;
+        bool _awaitingArAnchor;
 
         bool _draggingCard;
         int _draggingSlot = -1;
@@ -51,6 +54,13 @@ namespace Lanefront.UI
                 _hudView.CardDragMoved += HandleCardDragMoved;
                 _hudView.CardDragReleased += HandleCardDragReleased;
             }
+        }
+
+        /// <summary>Updates tap-to-place AR plane fallback state cleanly from MatchInstaller.</summary>
+        public void SetArSurfacePlacement(IArSurfacePlacer surfacePlacer, bool awaitingAnchor)
+        {
+            _surfacePlacer = surfacePlacer;
+            _awaitingArAnchor = awaitingAnchor;
         }
 
         void OnDestroy()
@@ -122,6 +132,13 @@ namespace Lanefront.UI
                 bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
                 if (!overUi)
                 {
+                    if (_awaitingArAnchor)
+                    {
+                        _surfacePlacer?.TryPlaceAtScreenPoint(screenPos);
+                        _wasPressedLastFrame = isPressed;
+                        return;
+                    }
+
                     if (screenPos.x > Screen.width * 0.88f && screenPos.y > Screen.height * 0.82f)
                     {
                         _hudView?.RegisterTripleTapCorner();

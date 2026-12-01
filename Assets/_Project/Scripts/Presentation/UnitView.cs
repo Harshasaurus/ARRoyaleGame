@@ -14,6 +14,7 @@ namespace Lanefront.Presentation
         readonly Renderer[] _bodyRenderers = new Renderer[4];
         Transform _visualPivot;
         Transform _basePadTransform;
+        Transform _shadowDiscTransform;
         Renderer _basePadRenderer;
         HealthBarView _healthBar;
         MaterialPropertyBlock _block;
@@ -51,6 +52,20 @@ namespace Lanefront.Presentation
         {
             _block = new MaterialPropertyBlock();
             Material opaqueLit = MiniVisualMaterials.GetSharedOpaqueLit();
+
+            // Soft contact shadow disc keeping miniatures grounded over physical BattleMat printouts
+            GameObject shadowGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            shadowGo.name = "ContactShadow";
+            DestroyImmediateCollider(shadowGo);
+            shadowGo.transform.SetParent(transform, false);
+            shadowGo.transform.localPosition = new Vector3(0f, 0.008f, 0f);
+            shadowGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            shadowGo.transform.localScale = new Vector3(0.88f, 0.88f, 1f);
+            _shadowDiscTransform = shadowGo.transform;
+            Renderer shadowRend = shadowGo.GetComponent<MeshRenderer>();
+            shadowRend.sharedMaterial = MiniVisualMaterials.GetSharedTransparent();
+            shadowRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            MiniVisualMaterials.SetRendererColor(shadowRend, _block, new Color(0.02f, 0.04f, 0.07f, 0.42f));
 
             // Team pedestal ring/base disc at y=0
             GameObject pad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
@@ -159,6 +174,11 @@ namespace Lanefront.Presentation
 
             float hoverY = _layer == UnitLayer.Air ? AirAltitudeSim : 0f;
             transform.position = mapper.SimToWorld(state.Lane, state.InterpolatedS, hoverY);
+
+            if (_shadowDiscTransform != null)
+            {
+                _shadowDiscTransform.localPosition = new Vector3(0f, 0.008f - hoverY, 0f);
+            }
 
             // Face toward opponent base (+Z for A, -Z for B) in BattlefieldRoot space.
             Quaternion facingLocal = _owner == SimConstants.OwnerA

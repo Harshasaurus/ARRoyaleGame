@@ -28,9 +28,22 @@ namespace Lanefront.App
         [SerializeField] Transform _poolRoot;
         [SerializeField] TMP_FontAsset _worldFont;
 
+        [Header("AR Layer Wiring (Match_AR Only)")]
+        [SerializeField] bool _isArMode;
+        [SerializeField] MonoBehaviour _torchControllerComponent;
+        [SerializeField] MonoBehaviour _arEnvironmentComponent;
+
         ISettingsService _settings;
         MatchLaunchOptions _launchOptions;
         ISharedOrigin _sharedOrigin;
+        IOriginSpikeStatus _originStatus;
+        ITorchController _torchController;
+        IArSurfacePlacer _surfacePlacer;
+        IArEnvironmentController _arEnvController;
+
+        bool _waitingForInitialLock;
+        bool _pausedByTrackingLoss;
+        bool _lastPlaneCandidate;
 
         MatchRules _rules;
         LocalMatchLink _matchLink;
@@ -54,6 +67,9 @@ namespace Lanefront.App
         public BattlefieldMapper Mapper => _mapper;
         public UnitViewManager ViewManager => _viewManager;
         public MatchHudView HudView => _hudView;
+        public ArenaBoardView BoardView => _boardView;
+        public bool IsArMode => _isArMode;
+        public bool IsWaitingForInitialLock => _waitingForInitialLock;
 
         /// <summary>Receives application services cleanly when loaded from Boot -> MainMenu.</summary>
         public void InjectServices(ServiceRegistry services)
@@ -92,6 +108,17 @@ namespace Lanefront.App
             _worldFont = worldFont;
         }
 
+        /// <summary>Assigns optional AR hardware references cleanly for Match_AR setup.</summary>
+        public void ConfigureArReferences(
+            bool isArMode,
+            MonoBehaviour torchControllerComponent,
+            MonoBehaviour arEnvironmentComponent)
+        {
+            _isArMode = isArMode;
+            _torchControllerComponent = torchControllerComponent;
+            _arEnvironmentComponent = arEnvironmentComponent;
+        }
+
         void Start()
         {
             if (!_initialized)
@@ -106,6 +133,18 @@ namespace Lanefront.App
             {
                 _hudView.BackToMenuRequested -= HandleBackToMenuRequested;
                 _hudView.ResetCameraRequested -= HandleResetCameraRequested;
+                _hudView.ReanchorRequested -= HandleReanchorRequested;
+                _hudView.RenderScaleChanged -= HandleRenderScaleChanged;
+            }
+
+            if (_sharedOrigin != null)
+            {
+                _sharedOrigin.StateChanged -= HandleOriginStateChanged;
+            }
+
+            if (_originStatus != null)
+            {
+                _originStatus.StatusMessageChanged -= HandleOriginStatusChanged;
             }
 
             if (_matchLink != null)
@@ -137,12 +176,18 @@ namespace Lanefront.App
             }
 
             _sharedOrigin = _sharedOriginComponent as ISharedOrigin;
+            _originStatus = _sharedOriginComponent as IOriginSpikeStatus;
+            _surfacePlacer = _sharedOriginComponent as IArSurfacePlacer;
+            _torchController = _torchControllerComponent as ITorchController;
+            _arEnvController = _arEnvironmentComponent as IArEnvironmentController;
             _rules = MatchConfigBaker.Bake(_matchConfig);
 
             if (_directionalLight != null)
             {
                 _directionalLight.shadows = _settings.ShadowsEnabled ? LightShadows.Hard : LightShadows.None;
             }
+
+            _arEnvController?.SetOcclusionEnabled(_settings.OcclusionEnabled);
 
             _mapper = new BattlefieldMapper(_battlefieldRoot, in _rules, _settings.RenderScale);
             if (_sharedOrigin != null)
@@ -193,8 +238,11 @@ namespace Lanefront.App
             if (_hudView != null)
             {
                 _hudView.Bind(_feed, _presenter, _settings);
+                _hudView.BindArControls(_isArMode, _torchController, _surfacePlacer, _arEnvController);
                 _hudView.BackToMenuRequested += HandleBackToMenuRequested;
                 _hudView.ResetCameraRequested += HandleResetCameraRequested;
+                _hudView.ReanchorRequested += HandleReanchorRequested;
+                _hudView.RenderScaleChanged += HandleRenderScaleChanged;
             }
 
             if (_inputController != null)
@@ -210,8 +258,32 @@ namespace Lanefront.App
                     _orbitCamera);
             }
 
+            if (_sharedOrigin != null)
+            {
+                _sharedOrigin.StateChanged += HandleOriginStateChanged;
+            }
+
+            if (_originStatus != null)
+            {
+                _originStatus.StatusMessageChanged += HandleOriginStatusChanged;
+            }
+
+            bool originLocked = _sharedOrigin == null || _sharedOrigin.State == OriginState.Locked;
+            _waitingForInitialLock = _isArMode && !originLocked;
+            if (_battlefieldRoot != null)
+            {
+                _battlefieldRoot.gameObject.SetActive(originLocked);
+            }
+
+            _boardView?.SetArMatPassthrough(_isArMode && (_surfacePlacer?.LockedViaMarker ?? false));
+            _inputController?.SetArSurfacePlacement(_surfacePlacer, _isArMode && !originLocked);
+            RefreshArOriginOverlay();
+
             _initialized = true;
-            StepVisualFrame(0f);
+            if (originLocked)
+            {
+                StepVisualFrame(0f);
+            }
         }
 
         void Update()
@@ -219,6 +291,23 @@ namespace Lanefront.App
             if (!_initialized)
             {
                 return;
+            }
+
+            if (_isArMode && _sharedOrigin != null)
+            {
+                if (_sharedOrigin.State != OriginState.Locked)
+                {
+                    bool hasPlane = _surfacePlacer != null && _surfacePlacer.HasSurfaceCandidate;
+                    if (hasPlane != _lastPlaneCandidate)
+                    {
+                        _lastPlaneCandidate = hasPlane;
+                        RefreshArOriginOverlay();
+                    }
+
+                    return;
+                }
+
+                _mapper.ApplyOriginPose(_sharedOrigin.BattlefieldPose);
             }
 
             StepVisualFrame(Time.deltaTime);
@@ -300,5 +389,98 @@ namespace Lanefront.App
 
         void HandleResetCameraRequested() => _orbitCamera?.ResetView();
         void HandleBackToMenuRequested() => SceneManager.LoadScene(AppScenes.MainMenu);
+        void HandleRenderScaleChanged(float scale) => _mapper?.SetRenderScale(scale);
+
+        void HandleReanchorRequested()
+        {
+            if (!_isArMode || _sharedOrigin == null)
+            {
+                return;
+            }
+
+            if (_feed != null && _feed.Phase != PresentationPhase.Ended && !_waitingForInitialLock)
+            {
+                _pausedByTrackingLoss = true;
+                _matchLink?.RequestPause(true);
+            }
+
+            if (_battlefieldRoot != null)
+            {
+                _battlefieldRoot.gameObject.SetActive(false);
+            }
+
+            _sharedOrigin.Reset();
+        }
+
+        void HandleOriginStateChanged(OriginState state)
+        {
+            if (!_isArMode)
+            {
+                return;
+            }
+
+            bool locked = state == OriginState.Locked;
+            if (locked)
+            {
+                _mapper.ApplyOriginPose(_sharedOrigin.BattlefieldPose);
+                if (_battlefieldRoot != null)
+                {
+                    _battlefieldRoot.gameObject.SetActive(true);
+                }
+
+                _boardView?.SetArMatPassthrough(_surfacePlacer?.LockedViaMarker ?? false);
+
+                if (_waitingForInitialLock)
+                {
+                    _waitingForInitialLock = false;
+                    StepVisualFrame(0f);
+                }
+                else if (_pausedByTrackingLoss)
+                {
+                    _pausedByTrackingLoss = false;
+                    if (_presenter == null || !_presenter.PauseMenuOpen)
+                    {
+                        _matchLink?.RequestPause(false);
+                    }
+                }
+            }
+            else if (!_waitingForInitialLock && state == OriginState.Lost)
+            {
+                if (_feed != null && _feed.Phase != PresentationPhase.Ended)
+                {
+                    _pausedByTrackingLoss = true;
+                    _matchLink?.RequestPause(true);
+                }
+            }
+            else if (_waitingForInitialLock && _battlefieldRoot != null)
+            {
+                _battlefieldRoot.gameObject.SetActive(false);
+            }
+
+            _inputController?.SetArSurfacePlacement(_surfacePlacer, _isArMode && !locked);
+            RefreshArOriginOverlay();
+        }
+
+        void HandleOriginStatusChanged(string message) => RefreshArOriginOverlay();
+
+        void RefreshArOriginOverlay()
+        {
+            if (_hudView == null)
+            {
+                return;
+            }
+
+            if (!_isArMode || _sharedOrigin == null)
+            {
+                _hudView.SetArOriginOverlay(false, string.Empty, false);
+                return;
+            }
+
+            bool locked = _sharedOrigin.State == OriginState.Locked;
+            string status = _originStatus != null ? _originStatus.StatusMessage : "Point at Battle Mat or flat table";
+            bool hasPlane = _surfacePlacer != null && _surfacePlacer.HasSurfaceCandidate;
+            _lastPlaneCandidate = hasPlane;
+            _hudView.SetArOriginOverlay(!locked, status, hasPlane);
+        }
     }
 }

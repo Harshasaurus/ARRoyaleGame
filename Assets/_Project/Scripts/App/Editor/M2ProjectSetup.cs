@@ -225,7 +225,7 @@ namespace Lanefront.App.Editor
             EditorSceneManager.SaveScene(scene, scenePath);
         }
 
-        static MatchHudView BuildMatchHudCanvas(TMP_FontAsset font)
+        internal static MatchHudView BuildMatchHudCanvas(TMP_FontAsset font)
         {
             Canvas canvas = CreateScreenCanvas("MatchHudCanvas");
             RectTransform root = canvas.GetComponent<RectTransform>();
@@ -675,7 +675,7 @@ namespace Lanefront.App.Editor
             }
         }
 
-        static GameObject CreateBeveledPanel(string name, Transform parent, Color fill, Color border)
+        internal static GameObject CreateBeveledPanel(string name, Transform parent, Color fill, Color border)
         {
             var outer = CreatePanel(name, parent, new Vector2(100f, 100f), fill);
             var ol = outer.AddComponent<Outline>();
@@ -684,7 +684,7 @@ namespace Lanefront.App.Editor
             return outer;
         }
 
-        static Button CreateClashButton(
+        internal static Button CreateClashButton(
             string name,
             Transform parent,
             string caption,
@@ -704,7 +704,7 @@ namespace Lanefront.App.Editor
             return btn;
         }
 
-        static GameObject CreatePanel(string name, Transform parent, Vector2 size, Color color)
+        internal static GameObject CreatePanel(string name, Transform parent, Vector2 size, Color color)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(Image));
             go.transform.SetParent(parent, false);
@@ -713,7 +713,7 @@ namespace Lanefront.App.Editor
             return go;
         }
 
-        static TMP_Text CreateLabel(
+        internal static TMP_Text CreateLabel(
             string name,
             Transform parent,
             string text,
@@ -764,13 +764,13 @@ namespace Lanefront.App.Editor
             return canvas;
         }
 
-        static void CreateEventSystem()
+        internal static void CreateEventSystem()
         {
             var esGo = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
             esGo.GetComponent<InputSystemUIInputModule>().AssignDefaultActions();
         }
 
-        static TMP_FontAsset LoadDefaultFont()
+        internal static TMP_FontAsset LoadDefaultFont()
         {
             TMP_FontAsset font = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(
                 "Assets/TextMesh Pro/Resources/Fonts & Materials/LiberationSans SDF.asset");
@@ -781,7 +781,7 @@ namespace Lanefront.App.Editor
             return font;
         }
 
-        static void StretchFull(RectTransform rt)
+        internal static void StretchFull(RectTransform rt)
         {
             rt.anchorMin = Vector2.zero;
             rt.anchorMax = Vector2.one;
@@ -789,7 +789,7 @@ namespace Lanefront.App.Editor
             rt.offsetMax = Vector2.zero;
         }
 
-        static void SetAnchorPosSize(RectTransform rt, Vector2 anchor, Vector2 pos, Vector2 size)
+        internal static void SetAnchorPosSize(RectTransform rt, Vector2 anchor, Vector2 pos, Vector2 size)
         {
             rt.anchorMin = anchor;
             rt.anchorMax = anchor;
@@ -808,7 +808,7 @@ namespace Lanefront.App.Editor
             }
         }
 
-        static void EnsureFolder(string parent, string child)
+        internal static void EnsureFolder(string parent, string child)
         {
             string full = $"{parent}/{child}";
             if (!AssetDatabase.IsValidFolder(full))
@@ -817,7 +817,7 @@ namespace Lanefront.App.Editor
             }
         }
 
-        static Color HexColor(string hex)
+        internal static Color HexColor(string hex)
         {
             ColorUtility.TryParseHtmlString(hex, out Color c);
             return c;

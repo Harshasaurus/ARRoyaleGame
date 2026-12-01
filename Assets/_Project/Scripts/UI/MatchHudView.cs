@@ -60,9 +60,30 @@ namespace Lanefront.UI
         [SerializeField] GameObject _debugPanel;
         [SerializeField] TMP_Text _debugMetricsLabel;
 
+        [Header("AR Controls")]
+        [SerializeField] Button _flashlightButton;
+        [SerializeField] Image _flashlightBg;
+        [SerializeField] TMP_Text _flashlightLabel;
+        [SerializeField] Button _reanchorButton;
+        [SerializeField] GameObject _arScanOverlay;
+        [SerializeField] TMP_Text _arScanStatusLabel;
+        [SerializeField] Button _arPlaceTableButton;
+        [SerializeField] Button _arScanFlashlightButton;
+        [SerializeField] Image _arScanFlashlightBg;
+        [SerializeField] Button _arScanMenuButton;
+        [SerializeField] Button _occlusionToggleButton;
+        [SerializeField] TMP_Text _occlusionButtonLabel;
+        [SerializeField] Button _scaleDownButton;
+        [SerializeField] Button _scaleUpButton;
+        [SerializeField] TMP_Text _scaleValueLabel;
+
         MatchPresentationFeed _feed;
         HudPresenter _presenter;
         ISettingsService _settings;
+        ITorchController _torchController;
+        IArSurfacePlacer _surfacePlacer;
+        IArEnvironmentController _arEnvController;
+        bool _isArMode;
 
         float _toastTimer;
         int _lastEnemyHp = -1;
@@ -87,8 +108,15 @@ namespace Lanefront.UI
         public string ResultTitleText => _resultTitleLabel != null ? _resultTitleLabel.text : string.Empty;
         public string ToastText => _toastLabel != null ? _toastLabel.text : string.Empty;
         public string TimerText => _timerLabel != null ? _timerLabel.text : string.Empty;
+        public bool IsArScanVisible => _arScanOverlay != null && _arScanOverlay.activeSelf;
+        public string ArStatusText => _arScanStatusLabel != null ? _arScanStatusLabel.text : string.Empty;
+        public bool IsFlashlightOn => _torchController != null && _torchController.IsTorchOn;
+        public bool HasFlashlightButton => _flashlightButton != null && _flashlightButton.gameObject.activeSelf;
+        public bool IsPlaceTableVisible => _arPlaceTableButton != null && _arPlaceTableButton.gameObject.activeSelf;
         public event Action BackToMenuRequested;
         public event Action ResetCameraRequested;
+        public event Action ReanchorRequested;
+        public event Action<float> RenderScaleChanged;
         public event Action<int, Vector2> CardDragMoved;
         public event Action<int, Vector2> CardDragReleased;
 
@@ -171,6 +199,94 @@ namespace Lanefront.UI
             _debugMetricsLabel = debugMetricsLabel;
         }
 
+        /// <summary>Assigns optional AR camera controls built by M3ProjectSetup for Match_AR.</summary>
+        public void AssignArReferences(
+            Button flashlightButton,
+            Image flashlightBg,
+            TMP_Text flashlightLabel,
+            Button reanchorButton,
+            GameObject arScanOverlay,
+            TMP_Text arScanStatusLabel,
+            Button arPlaceTableButton,
+            Button arScanFlashlightButton,
+            Image arScanFlashlightBg,
+            Button arScanMenuButton,
+            Button occlusionToggleButton,
+            TMP_Text occlusionButtonLabel,
+            Button scaleDownButton,
+            Button scaleUpButton,
+            TMP_Text scaleValueLabel)
+        {
+            _flashlightButton = flashlightButton;
+            _flashlightBg = flashlightBg;
+            _flashlightLabel = flashlightLabel;
+            _reanchorButton = reanchorButton;
+            _arScanOverlay = arScanOverlay;
+            _arScanStatusLabel = arScanStatusLabel;
+            _arPlaceTableButton = arPlaceTableButton;
+            _arScanFlashlightButton = arScanFlashlightButton;
+            _arScanFlashlightBg = arScanFlashlightBg;
+            _arScanMenuButton = arScanMenuButton;
+            _occlusionToggleButton = occlusionToggleButton;
+            _occlusionButtonLabel = occlusionButtonLabel;
+            _scaleDownButton = scaleDownButton;
+            _scaleUpButton = scaleUpButton;
+            _scaleValueLabel = scaleValueLabel;
+        }
+
+        /// <summary>Wires AR hardware torch, surface placement, and occlusion controls cleanly.</summary>
+        public void BindArControls(
+            bool isArMode,
+            ITorchController torchController,
+            IArSurfacePlacer surfacePlacer,
+            IArEnvironmentController arEnvController)
+        {
+            if (_torchController != null)
+            {
+                _torchController.TorchStateChanged -= HandleTorchStateChanged;
+            }
+
+            _isArMode = isArMode;
+            _torchController = torchController;
+            _surfacePlacer = surfacePlacer;
+            _arEnvController = arEnvController;
+
+            if (_torchController != null)
+            {
+                _torchController.TorchStateChanged += HandleTorchStateChanged;
+            }
+
+            if (_resetCameraButton != null) _resetCameraButton.gameObject.SetActive(!_isArMode);
+            if (_flashlightButton != null) _flashlightButton.gameObject.SetActive(_isArMode);
+            if (_reanchorButton != null) _reanchorButton.gameObject.SetActive(_isArMode);
+            if (_occlusionToggleButton != null) _occlusionToggleButton.gameObject.SetActive(_isArMode);
+            if (_scaleDownButton != null) _scaleDownButton.gameObject.SetActive(_isArMode);
+            if (_scaleUpButton != null) _scaleUpButton.gameObject.SetActive(_isArMode);
+            if (_scaleValueLabel != null) _scaleValueLabel.gameObject.SetActive(_isArMode);
+
+            RefreshTorchVisual(_torchController != null && _torchController.IsTorchOn);
+            RefreshArSettingsLabels();
+        }
+
+        /// <summary>Updates AR placement scan overlay, prompt, and fallback button visibility cleanly.</summary>
+        public void SetArOriginOverlay(bool showScanOverlay, string statusMessage, bool showPlaceOnTableButton)
+        {
+            if (_arScanOverlay != null)
+            {
+                _arScanOverlay.SetActive(_isArMode && showScanOverlay);
+            }
+
+            if (_arScanStatusLabel != null && !string.IsNullOrEmpty(statusMessage))
+            {
+                _arScanStatusLabel.text = statusMessage;
+            }
+
+            if (_arPlaceTableButton != null)
+            {
+                _arPlaceTableButton.gameObject.SetActive(_isArMode && showScanOverlay && showPlaceOnTableButton);
+            }
+        }
+
         /// <summary>Wires presenter, presentation feed, and settings from MatchInstaller.</summary>
         public void Bind(MatchPresentationFeed feed, HudPresenter presenter, ISettingsService settings)
         {
@@ -208,9 +324,18 @@ namespace Lanefront.UI
             if (_helpCloseButton != null) _helpCloseButton.onClick.AddListener(HandleHelpClicked);
             if (_rematchButton != null) _rematchButton.onClick.AddListener(HandleRematchClicked);
             if (_resultMenuButton != null) _resultMenuButton.onClick.AddListener(HandleQuitToMenuClicked);
+            if (_flashlightButton != null) _flashlightButton.onClick.AddListener(HandleFlashlightClicked);
+            if (_arScanFlashlightButton != null) _arScanFlashlightButton.onClick.AddListener(HandleFlashlightClicked);
+            if (_reanchorButton != null) _reanchorButton.onClick.AddListener(HandleReanchorClicked);
+            if (_arPlaceTableButton != null) _arPlaceTableButton.onClick.AddListener(HandlePlaceOnTableClicked);
+            if (_arScanMenuButton != null) _arScanMenuButton.onClick.AddListener(HandleScanMenuClicked);
+            if (_occlusionToggleButton != null) _occlusionToggleButton.onClick.AddListener(HandleOcclusionToggleClicked);
+            if (_scaleDownButton != null) _scaleDownButton.onClick.AddListener(HandleScaleDownClicked);
+            if (_scaleUpButton != null) _scaleUpButton.onClick.AddListener(HandleScaleUpClicked);
 
             ApplyLayoutPreference();
             ApplyDebugVisibility();
+            RefreshArSettingsLabels();
             ForceResetDisplayCache();
             RefreshAll();
         }
@@ -218,6 +343,10 @@ namespace Lanefront.UI
         void OnDestroy()
         {
             Unwire();
+            if (_torchController != null)
+            {
+                _torchController.TorchStateChanged -= HandleTorchStateChanged;
+            }
         }
 
         void Unwire()
@@ -251,6 +380,14 @@ namespace Lanefront.UI
             if (_helpCloseButton != null) _helpCloseButton.onClick.RemoveListener(HandleHelpClicked);
             if (_rematchButton != null) _rematchButton.onClick.RemoveListener(HandleRematchClicked);
             if (_resultMenuButton != null) _resultMenuButton.onClick.RemoveListener(HandleQuitToMenuClicked);
+            if (_flashlightButton != null) _flashlightButton.onClick.RemoveListener(HandleFlashlightClicked);
+            if (_arScanFlashlightButton != null) _arScanFlashlightButton.onClick.RemoveListener(HandleFlashlightClicked);
+            if (_reanchorButton != null) _reanchorButton.onClick.RemoveListener(HandleReanchorClicked);
+            if (_arPlaceTableButton != null) _arPlaceTableButton.onClick.RemoveListener(HandlePlaceOnTableClicked);
+            if (_arScanMenuButton != null) _arScanMenuButton.onClick.RemoveListener(HandleScanMenuClicked);
+            if (_occlusionToggleButton != null) _occlusionToggleButton.onClick.RemoveListener(HandleOcclusionToggleClicked);
+            if (_scaleDownButton != null) _scaleDownButton.onClick.RemoveListener(HandleScaleDownClicked);
+            if (_scaleUpButton != null) _scaleUpButton.onClick.RemoveListener(HandleScaleUpClicked);
         }
 
         void Update()
@@ -749,6 +886,107 @@ namespace Lanefront.UI
         {
             _presenter?.RequestQuitMatch();
             BackToMenuRequested?.Invoke();
+        }
+
+        void HandleScanMenuClicked()
+        {
+            BackToMenuRequested?.Invoke();
+        }
+
+        void HandleReanchorClicked()
+        {
+            ReanchorRequested?.Invoke();
+        }
+
+        void HandlePlaceOnTableClicked()
+        {
+            if (_surfacePlacer != null && !_surfacePlacer.TryAutoPlaceOnDetectedPlane())
+            {
+                ShowToast("Move phone slowly to detect a flat table");
+            }
+        }
+
+        void HandleFlashlightClicked()
+        {
+            if (_torchController == null)
+            {
+                ShowToast("Flashlight only available in AR mode");
+                return;
+            }
+
+            if (!_torchController.IsSupported)
+            {
+                ShowToast("Flashlight unavailable on this camera");
+                RefreshTorchVisual(false);
+                return;
+            }
+
+            _torchController.ToggleTorch();
+        }
+
+        void HandleTorchStateChanged(bool isOn)
+        {
+            RefreshTorchVisual(isOn);
+        }
+
+        void RefreshTorchVisual(bool isOn)
+        {
+            Color bg = isOn ? new Color(1.0f, 0.78f, 0.14f, 1f) : new Color(0.16f, 0.28f, 0.42f, 1f);
+            Color fg = isOn ? new Color(0.15f, 0.09f, 0.02f, 1f) : Color.white;
+            if (_flashlightBg != null) _flashlightBg.color = bg;
+            if (_arScanFlashlightBg != null) _arScanFlashlightBg.color = bg;
+            if (_flashlightLabel != null)
+            {
+                _flashlightLabel.color = fg;
+                _flashlightLabel.text = isOn ? "TORCH ON" : "TORCH";
+            }
+        }
+
+        void HandleOcclusionToggleClicked()
+        {
+            if (_settings == null)
+            {
+                return;
+            }
+
+            _settings.OcclusionEnabled = !_settings.OcclusionEnabled;
+            _settings.Save();
+            _arEnvController?.SetOcclusionEnabled(_settings.OcclusionEnabled);
+            RefreshArSettingsLabels();
+        }
+
+        void HandleScaleDownClicked() => AdjustRenderScale(-0.01f);
+        void HandleScaleUpClicked() => AdjustRenderScale(0.01f);
+
+        void AdjustRenderScale(float delta)
+        {
+            if (_settings == null)
+            {
+                return;
+            }
+
+            _settings.RenderScale = Mathf.Clamp(_settings.RenderScale + delta, 0.03f, 0.08f);
+            _settings.Save();
+            RenderScaleChanged?.Invoke(_settings.RenderScale);
+            RefreshArSettingsLabels();
+        }
+
+        void RefreshArSettingsLabels()
+        {
+            if (_settings == null)
+            {
+                return;
+            }
+
+            if (_occlusionButtonLabel != null)
+            {
+                _occlusionButtonLabel.text = _settings.OcclusionEnabled ? "AR Depth Occlusion: ON" : "AR Depth Occlusion: OFF";
+            }
+
+            if (_scaleValueLabel != null)
+            {
+                _scaleValueLabel.SetText("Scale: {0:0.00} ({1:0.00}m)", _settings.RenderScale, _settings.RenderScale * 16f);
+            }
         }
     }
 }

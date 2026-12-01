@@ -7,7 +7,8 @@ namespace Lanefront.Presentation
     public sealed class ArenaBoardView : MonoBehaviour
     {
         readonly Renderer[] _deployHighlightRenderers = new Renderer[3];
-        Renderer _surgeRimRenderer;
+        readonly Renderer[] _rimRenderers = new Renderer[4];
+        GameObject _opaqueSurfaceRoot;
         MaterialPropertyBlock _block;
         BoxCollider _inputCollider;
 
@@ -46,26 +47,36 @@ namespace Lanefront.Presentation
             float boardWidth = rules.LaneCount * spacing + 2.2f;
             float boardLength = length + 2.6f;
 
-            // Wooden diorama base slab
-            GameObject wood = CreateBox("WoodenFrame", transform, new Vector3(0f, -0.18f, 0f), new Vector3(boardWidth, 0.36f, boardLength), opaqueLit, _baseWoodTint);
-            _surgeRimRenderer = wood.GetComponent<MeshRenderer>();
+            _opaqueSurfaceRoot = new GameObject("OpaqueSurfaceRoot");
+            _opaqueSurfaceRoot.transform.SetParent(transform, false);
+
+            // Wooden diorama base slab (hidden cleanly in AR BattleMat pass-through mode)
+            CreateBox("WoodenFrame", _opaqueSurfaceRoot.transform, new Vector3(0f, -0.18f, 0f), new Vector3(boardWidth, 0.36f, boardLength), opaqueLit, _baseWoodTint);
 
             // Grass top bed
-            CreateBox("GrassSurface", transform, new Vector3(0f, -0.02f, 0f), new Vector3(boardWidth - 0.8f, 0.06f, boardLength - 0.8f), opaqueLit, MiniVisualMaterials.GrassColor);
+            CreateBox("GrassSurface", _opaqueSurfaceRoot.transform, new Vector3(0f, -0.02f, 0f), new Vector3(boardWidth - 0.8f, 0.06f, boardLength - 0.8f), opaqueLit, MiniVisualMaterials.GrassColor);
 
             // Three stone lanes from A base (s=0) to B base (s=16)
             float centerLane = (rules.LaneCount - 1) * 0.5f;
             for (int lane = 0; lane < rules.LaneCount; lane++)
             {
                 float x = (lane - centerLane) * spacing;
-                CreateBox($"StoneLane_{lane}", transform, new Vector3(x, 0.01f, 0f), new Vector3(1.55f, 0.03f, length), opaqueLit, MiniVisualMaterials.StoneColor);
+                CreateBox($"StoneLane_{lane}", _opaqueSurfaceRoot.transform, new Vector3(x, 0.01f, 0f), new Vector3(1.55f, 0.03f, length), opaqueLit, MiniVisualMaterials.StoneColor);
 
-                // Subtle center dividing dashes & bridge timber at river (s = 7..9 -> local z = -1..+1)
+                // Timber bridge over river (kept visible in both Flat & AR modes for clear spatial grounding)
                 CreateBox($"Bridge_{lane}", transform, new Vector3(x, 0.045f, 0f), new Vector3(1.75f, 0.06f, 2.2f), opaqueLit, Color.Lerp(_baseWoodTint, Color.white, 0.16f));
             }
 
             // Center River across s = 7..9 (local Z = -1..+1)
-            CreateBox("River", transform, new Vector3(0f, 0.018f, 0f), new Vector3(boardWidth - 0.9f, 0.022f, 2.0f), opaqueLit, MiniVisualMaterials.RiverColor);
+            CreateBox("River", _opaqueSurfaceRoot.transform, new Vector3(0f, 0.018f, 0f), new Vector3(boardWidth - 0.9f, 0.022f, 2.0f), opaqueLit, MiniVisualMaterials.RiverColor);
+
+            // Subtle wooden rim rails visible in both Flat & AR modes and pulsed during Surge
+            float halfW = boardWidth * 0.5f - 0.14f;
+            float halfL = boardLength * 0.5f - 0.14f;
+            _rimRenderers[0] = CreateBox("RimSouth", transform, new Vector3(0f, 0.05f, -halfL), new Vector3(boardWidth, 0.10f, 0.28f), opaqueLit, _baseWoodTint).GetComponent<MeshRenderer>();
+            _rimRenderers[1] = CreateBox("RimNorth", transform, new Vector3(0f, 0.05f, halfL), new Vector3(boardWidth, 0.10f, 0.28f), opaqueLit, _baseWoodTint).GetComponent<MeshRenderer>();
+            _rimRenderers[2] = CreateBox("RimWest", transform, new Vector3(-halfW, 0.05f, 0f), new Vector3(0.28f, 0.10f, boardLength), opaqueLit, _baseWoodTint).GetComponent<MeshRenderer>();
+            _rimRenderers[3] = CreateBox("RimEast", transform, new Vector3(halfW, 0.05f, 0f), new Vector3(0.28f, 0.10f, boardLength), opaqueLit, _baseWoodTint).GetComponent<MeshRenderer>();
 
             // Input raycast plane matching full arena extent
             var inputPlaneGo = new GameObject("BattlefieldInput");
@@ -86,11 +97,7 @@ namespace Lanefront.Presentation
                 float x = (lane - centerLane) * spacing;
                 GameObject quad = GameObject.CreatePrimitive(PrimitiveType.Quad);
                 quad.name = $"DeployHighlight_Lane{lane}";
-                Collider col = quad.GetComponent<Collider>();
-                if (col != null)
-                {
-                    Destroy(col);
-                }
+                SafeDestroyCollider(quad);
 
                 quad.transform.SetParent(transform, false);
                 quad.transform.localPosition = new Vector3(x, 0.06f, zoneLocalZ);
@@ -135,33 +142,36 @@ namespace Lanefront.Presentation
             }
         }
 
+        /// <summary>Hides opaque tabletop slabs in AR BattleMat pass-through mode so the physical mat shows beneath 3D pieces.</summary>
+        public void SetArMatPassthrough(bool enabled)
+        {
+            if (_opaqueSurfaceRoot != null)
+            {
+                _opaqueSurfaceRoot.SetActive(!enabled);
+            }
+        }
+
         /// <summary>Pulses board wood rim gently purple during final-minute Surge or Sudden Death.</summary>
         public void UpdateSurgeEffect(bool surgeActive, float timeSeconds)
         {
-            if (_surgeRimRenderer == null)
-            {
-                return;
-            }
+            Color target = surgeActive
+                ? Color.Lerp(_baseWoodTint, SurgeRimColor, 0.25f + 0.25f * Mathf.Sin(timeSeconds * 4.5f))
+                : _baseWoodTint;
 
-            if (!surgeActive)
+            for (int i = 0; i < _rimRenderers.Length; i++)
             {
-                MiniVisualMaterials.SetRendererColor(_surgeRimRenderer, _block, _baseWoodTint);
-                return;
+                if (_rimRenderers[i] != null)
+                {
+                    MiniVisualMaterials.SetRendererColor(_rimRenderers[i], _block, target);
+                }
             }
-
-            float pulse = 0.25f + 0.25f * Mathf.Sin(timeSeconds * 4.5f);
-            MiniVisualMaterials.SetRendererColor(_surgeRimRenderer, _block, Color.Lerp(_baseWoodTint, SurgeRimColor, pulse));
         }
 
         GameObject CreateBox(string objName, Transform parent, Vector3 localPos, Vector3 scale, Material mat, Color color)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = objName;
-            Collider col = go.GetComponent<Collider>();
-            if (col != null)
-            {
-                Destroy(col);
-            }
+            SafeDestroyCollider(go);
 
             go.transform.SetParent(parent, false);
             go.transform.localPosition = localPos;
@@ -170,6 +180,24 @@ namespace Lanefront.Presentation
             r.sharedMaterial = mat;
             MiniVisualMaterials.SetRendererColor(r, _block, color);
             return go;
+        }
+
+        static void SafeDestroyCollider(GameObject go)
+        {
+            Collider col = go.GetComponent<Collider>();
+            if (col == null)
+            {
+                return;
+            }
+
+            if (Application.isPlaying)
+            {
+                Destroy(col);
+            }
+            else
+            {
+                DestroyImmediate(col);
+            }
         }
     }
 }

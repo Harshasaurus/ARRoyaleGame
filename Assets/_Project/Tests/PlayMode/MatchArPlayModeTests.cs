@@ -1,0 +1,174 @@
+using System;
+using System.Collections;
+using Lanefront.App;
+using Lanefront.AR;
+using Lanefront.Core;
+using Lanefront.Presentation;
+using Lanefront.UI;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+
+namespace Lanefront.Tests.PlayMode
+{
+    public sealed class MatchArPlayModeTests
+    {
+        [SetUp]
+        public void SetUp()
+        {
+            PlayerPrefs.SetInt("arroyale.debugOverlay", 0);
+            PlayerPrefs.SetFloat("arroyale.renderScale", 0.05f);
+            PlayerPrefs.Save();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            PlayerPrefs.SetInt("arroyale.debugOverlay", 0);
+            PlayerPrefs.SetFloat("arroyale.renderScale", 0.05f);
+            PlayerPrefs.Save();
+        }
+
+        [UnityTest]
+        public IEnumerator MatchAr_StartsWithScanOverlayAndFlashlightButton_HidesBoardUntilLocked()
+        {
+            MatchInstaller installer = null;
+            SharedOriginAnchor origin = null;
+            yield return LoadMatchArCoroutine((inst, orig) =>
+            {
+                installer = inst;
+                origin = orig;
+            });
+
+            Assert.IsTrue(installer.IsArMode, "Match_AR installer must run in AR mode.");
+            Assert.IsTrue(installer.IsWaitingForInitialLock, "Match should wait for initial BattleMat or plane lock.");
+            Assert.IsFalse(installer.BoardView.gameObject.activeInHierarchy, "Board must stay hidden before origin locks.");
+            Assert.IsTrue(installer.HudView.IsArScanVisible, "AR Scan overlay should show while searching.");
+            Assert.IsTrue(installer.HudView.HasFlashlightButton, "AR mode must display camera flashlight toggle button.");
+            Assert.AreEqual(OriginState.Searching, origin.State);
+        }
+
+        [UnityTest]
+        public IEnumerator MatchAr_BattleMatLock_EnablesPassthroughBoardAndSyncsTableCoordinates()
+        {
+            MatchInstaller installer = null;
+            SharedOriginAnchor origin = null;
+            yield return LoadMatchArCoroutine((inst, orig) =>
+            {
+                installer = inst;
+                origin = orig;
+            });
+
+            var tablePose = new Pose(new Vector3(0.45f, 0.72f, -0.15f), Quaternion.Euler(0f, 32f, 0f));
+            origin.ForceStateForTest(OriginState.Locked, tablePose, viaMarker: true);
+            yield return null;
+
+            Assert.IsFalse(installer.IsWaitingForInitialLock);
+            Assert.IsTrue(installer.BoardView.gameObject.activeInHierarchy, "Board must activate once locked.");
+            Assert.IsFalse(installer.HudView.IsArScanVisible, "AR scan overlay must close once locked.");
+
+            Transform opaqueFloor = installer.BoardView.transform.Find("OpaqueSurfaceRoot");
+            Assert.IsNotNull(opaqueFloor);
+            Assert.IsFalse(opaqueFloor.gameObject.activeSelf, "BattleMat lock must enable pass-through by hiding opaque floor slabs.");
+
+            // Fast-forward countdown and deploy unit onto real-world rotated table pose
+            StepSeconds(installer, 5.5f);
+            Assert.AreEqual(PresentationPhase.Regulation, installer.Feed.Phase);
+            Assert.IsTrue(installer.Presenter.TryDeployAt(0, 1, 3.0f, insideArenaBounds: true));
+
+            for (int i = 0; i < 15; i++)
+            {
+                installer.StepVisualFrame(0.05f);
+            }
+
+            Assert.Greater(installer.ViewManager.ActiveViewCount, 0);
+            ushort sampleId = installer.Feed.DebugUnitId;
+            UnitView sampleView = installer.ViewManager.TryGetActiveView(sampleId);
+            Assert.IsNotNull(sampleView);
+
+            int lane = installer.Replica.GetUnit(0).Lane;
+            Vector3 expectedWorld = installer.Mapper.SimToWorld(lane, installer.Feed.DebugUnitInterpS);
+            float err = Vector3.Distance(
+                new Vector3(sampleView.transform.position.x, expectedWorld.y, sampleView.transform.position.z),
+                expectedWorld);
+            Assert.LessOrEqual(err, 0.005f, "AR UnitView transform must align with rotated table SimToWorld.");
+        }
+
+        [UnityTest]
+        public IEnumerator MatchAr_PlaneFallbackShowsDiorama_TrackingLossPausesAndRelocalizes()
+        {
+            MatchInstaller installer = null;
+            SharedOriginAnchor origin = null;
+            yield return LoadMatchArCoroutine((inst, orig) =>
+            {
+                installer = inst;
+                origin = orig;
+            });
+
+            // Plane fallback (viaMarker: false) should keep full 3D diorama visible
+            origin.ForceStateForTest(OriginState.Locked, Pose.identity, viaMarker: false);
+            yield return null;
+
+            Transform opaqueFloor = installer.BoardView.transform.Find("OpaqueSurfaceRoot");
+            Assert.IsNotNull(opaqueFloor);
+            Assert.IsTrue(opaqueFloor.gameObject.activeSelf, "Horizontal plane fallback must keep opaque 3D diorama visible.");
+
+            StepSeconds(installer, 5.5f);
+            Assert.AreEqual(PresentationPhase.Regulation, installer.Feed.Phase);
+
+            // Simulate AR tracking loss mid-match -> must auto-pause simulation & show scan banner
+            origin.ForceStateForTest(OriginState.Lost, Pose.identity, viaMarker: false);
+            yield return null;
+
+            Assert.IsTrue(installer.HudView.IsArScanVisible);
+            int frozenTick = installer.Feed.LatestTick;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(frozenTick, installer.Feed.LatestTick, "Tracking loss must pause simulation ticks.");
+
+            // Recover tracking -> resumes cleanly
+            origin.ForceStateForTest(OriginState.Locked, Pose.identity, viaMarker: false);
+            yield return null;
+            Assert.IsFalse(installer.HudView.IsArScanVisible);
+
+            StepSeconds(installer, 0.4f);
+            Assert.Greater(installer.Feed.LatestTick, frozenTick, "Recovered tracking must resume simulation progression.");
+
+            // Re-anchor reset returns cleanly to Searching
+            origin.Reset();
+            yield return null;
+            Assert.AreEqual(OriginState.Searching, origin.State);
+            Assert.IsTrue(installer.HudView.IsArScanVisible);
+        }
+
+        static IEnumerator LoadMatchArCoroutine(Action<MatchInstaller, SharedOriginAnchor> onReady)
+        {
+            AsyncOperation op = SceneManager.LoadSceneAsync(AppScenes.MatchAr);
+            while (!op.isDone)
+            {
+                yield return null;
+            }
+
+            yield return null;
+
+            MatchInstaller installer = UnityEngine.Object.FindFirstObjectByType<MatchInstaller>();
+            SharedOriginAnchor origin = UnityEngine.Object.FindFirstObjectByType<SharedOriginAnchor>();
+            Assert.IsNotNull(installer, "Match_AR must contain MatchInstaller.");
+            Assert.IsNotNull(origin, "Match_AR must contain SharedOriginAnchor.");
+            Assert.IsNotNull(installer.HudView, "Match_AR must bind MatchHudView.");
+            onReady(installer, origin);
+        }
+
+        static void StepSeconds(MatchInstaller installer, float totalSeconds)
+        {
+            float elapsed = 0f;
+            while (elapsed < totalSeconds)
+            {
+                float step = Mathf.Min(0.25f, totalSeconds - elapsed);
+                installer.StepVisualFrame(step);
+                elapsed += step;
+            }
+        }
+    }
+}
