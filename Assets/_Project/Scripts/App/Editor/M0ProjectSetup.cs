@@ -297,6 +297,17 @@ namespace Lanefront.App.Editor
             EditorUtility.SetDirty(arCoreSettings);
         }
 
+        /// <summary>Reimports BattleMat.png and updates the ARCore XRReferenceImageLibrary without rebuilding scenes.</summary>
+        [MenuItem("Lanefront/Refresh BattleMat AR Library")]
+        public static void RefreshReferenceImageLibraryBatch()
+        {
+            AssetDatabase.ImportAsset(BattleMatTexturePath, ImportAssetOptions.ForceUpdate);
+            CreateOrUpdateReferenceImageLibrary();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log("[M0ProjectSetup] Refreshed BattleMat ReferenceImageLibrary cleanly.");
+        }
+
         static XRReferenceImageLibrary CreateOrUpdateReferenceImageLibrary()
         {
             var importer = AssetImporter.GetAtPath(BattleMatTexturePath) as TextureImporter;
