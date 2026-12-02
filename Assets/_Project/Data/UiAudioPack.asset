@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f12b112234f3094696763113f48611a, type: 3}
+  m_Name: UiAudioPack
+  m_EditorClassIdentifier: Lanefront.UI::Lanefront.UI.UiAudioPack
+  SoftClicks:
+  - {fileID: 8300000, guid: baa5eb5f22cbfea4cb7916ce8a6f3c23, type: 3}
+  - {fileID: 8300000, guid: f98daa0f56437924ebedb08db816a0e7, type: 3}
+  - {fileID: 8300000, guid: 65c3a2103aeda14499a4b42e63a2ccc2, type: 3}
+  DockNav: {fileID: 8300000, guid: 4e6621f2aaac4984eb3f01f9232e76a5, type: 3}
+  CardFlicks:
+  - {fileID: 8300000, guid: cd18d83b4999b4b46b84bd164366d3e8, type: 3}
+  - {fileID: 8300000, guid: b4286fbcc8c3af84092af122d888a7d0, type: 3}
+  CardDeselect: {fileID: 8300000, guid: 4b839655d2eb5a0488738accacc63096, type: 3}
+  CardDeploys:
+  - {fileID: 8300000, guid: 6209e182eedbfa446938e5d7e8b8cfaf, type: 3}
+  - {fileID: 8300000, guid: 4d608b9491cdf7f46a42af480c389f3c, type: 3}
+  CardReject: {fileID: 8300000, guid: 21250bcc8b9165e4da08f9cd5cb1dac8, type: 3}
+  ModalOpen: {fileID: 8300000, guid: 3ebe7d05ea3dee6439583c2c1eaf2bc1, type: 3}
+  ModalClose: {fileID: 8300000, guid: 4526b8144119dde46b9fcb93334217c1, type: 3}
+  ToggleOn: {fileID: 8300000, guid: bf95d1a65ee1d02449e09e2b456b0dbb, type: 3}
+  ToggleOff: {fileID: 8300000, guid: 4c573662acd95494dab1aebce240b887, type: 3}
+  SliderTick: {fileID: 8300000, guid: b76e765d9366ea34d864c598560e8062, type: 3}
+  BattleStart: {fileID: 8300000, guid: 06b4eb2b81b183e4eaaf7663cc1335e3, type: 3}
+  ArScanStart: {fileID: 8300000, guid: 4bd3a28ff6a46f84eae5574bdcb1b5f9, type: 3}

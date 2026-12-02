@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Lanefront.Core;
 using Lanefront.Data;
 using Lanefront.Presentation;
@@ -10,6 +11,8 @@ namespace Lanefront.UI
     /// <summary>Handles lane tap deployment, card drag ghost preview, outside-tap cancel, and tabletop orbit/zoom input.</summary>
     public sealed class MatchInputController : MonoBehaviour
     {
+        readonly List<RaycastResult> _uiRaycastHits = new List<RaycastResult>(8);
+        PointerEventData _uiPointerData;
         Camera _camera;
         BattlefieldMapper _mapper;
         ArenaBoardView _boardView;
@@ -129,7 +132,7 @@ namespace Lanefront.UI
 
             if (isPressed && !_wasPressedLastFrame)
             {
-                bool overUi = EventSystem.current != null && EventSystem.current.IsPointerOverGameObject();
+                bool overUi = IsScreenPointOverUi(screenPos);
                 if (!overUi)
                 {
                     if (_awaitingArAnchor)
@@ -238,8 +241,35 @@ namespace Lanefront.UI
             _draggingCard = false;
             _draggingSlot = -1;
 
+            if (IsScreenPointOverUi(screenPos))
+            {
+                // Released back over the card dock/HUD (common on slight finger slides) -> keep/toggle card selected cleanly.
+                _presenter?.SelectSlot(slotIndex);
+                return;
+            }
+
             bool hitBoard = RaycastBoard(screenPos, out int lane, out float simS);
             _presenter?.TryDeployAt(slotIndex, lane, simS, hitBoard);
+        }
+
+        bool IsScreenPointOverUi(Vector2 screenPos)
+        {
+            EventSystem es = EventSystem.current;
+            if (es == null)
+            {
+                return false;
+            }
+
+            if (es.IsPointerOverGameObject())
+            {
+                return true;
+            }
+
+            _uiPointerData ??= new PointerEventData(es);
+            _uiPointerData.position = screenPos;
+            _uiRaycastHits.Clear();
+            es.RaycastAll(_uiPointerData, _uiRaycastHits);
+            return _uiRaycastHits.Count > 0;
         }
     }
 }

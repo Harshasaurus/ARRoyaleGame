@@ -10,6 +10,7 @@ namespace Lanefront.Presentation
         const float AttackLungeDuration = 0.16f;
         const float DeathShrinkDuration = 0.18f;
         const float AirAltitudeSim = 1.6f;
+        public const float MiniatureScaleMultiplier = 0.78f;
 
         readonly Renderer[] _bodyRenderers = new Renderer[4];
         Transform _visualPivot;
@@ -163,6 +164,9 @@ namespace Lanefront.Presentation
             float deltaTime,
             Transform cameraTransform)
         {
+            float unitWorldScale = (mapper != null ? mapper.RenderScale : 0.05f) * MiniatureScaleMultiplier;
+            transform.localScale = new Vector3(unitWorldScale, unitWorldScale, unitWorldScale);
+
             if (_isDying)
             {
                 _deathTimer -= deltaTime;

@@ -25,7 +25,14 @@ namespace Lanefront.Tests.PlayMode
         public void TearDown()
         {
             PlayerPrefs.SetInt("arroyale.debugOverlay", 0);
+            PlayerPrefs.SetFloat("arroyale.sfxVol", 0.85f);
             PlayerPrefs.Save();
+
+            UiSfxPlayer sfx = UnityEngine.Object.FindFirstObjectByType<UiSfxPlayer>();
+            if (sfx != null)
+            {
+                UnityEngine.Object.DestroyImmediate(sfx.gameObject);
+            }
         }
 
         [UnityTest]
@@ -41,6 +48,46 @@ namespace Lanefront.Tests.PlayMode
 
             MainMenuView menuView = UnityEngine.Object.FindFirstObjectByType<MainMenuView>();
             Assert.IsNotNull(menuView, "MainMenu scene must contain MainMenuView.");
+        }
+
+        [UnityTest]
+        public IEnumerator MainMenu_InteractiveButtons_AnimateOnPointerPressAndHover()
+        {
+            AsyncOperation op = SceneManager.LoadSceneAsync(AppScenes.MainMenu);
+            while (!op.isDone)
+            {
+                yield return null;
+            }
+
+            yield return null;
+
+            GameObject battleBtnGo = GameObject.Find("PlayVsAiButton");
+            Assert.IsNotNull(battleBtnGo, "PlayVsAiButton must exist in MainMenu.");
+            UiInteractiveAnimator anim = battleBtnGo.GetComponent<UiInteractiveAnimator>();
+            Assert.IsNotNull(anim, "PlayVsAiButton must carry UiInteractiveAnimator.");
+
+            var evData = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current);
+            anim.OnPointerEnter(evData);
+            Assert.IsTrue(anim.IsHovered, "OnPointerEnter should mark UiInteractiveAnimator as hovered.");
+
+            for (int i = 0; i < 6; i++)
+            {
+                yield return null;
+            }
+            Assert.Greater(battleBtnGo.transform.localScale.x, 1.005f, "Hovered Battle CTA should lift scale smoothly above 1.0.");
+
+            anim.OnPointerDown(evData);
+            Assert.IsTrue(anim.IsPressed, "OnPointerDown should mark UiInteractiveAnimator as pressed.");
+            for (int i = 0; i < 6; i++)
+            {
+                yield return null;
+            }
+            Assert.Less(battleBtnGo.transform.localScale.x, 0.985f, "Pressed Battle CTA should squish scale cleanly below 1.0.");
+
+            anim.OnPointerUp(evData);
+            anim.OnPointerExit(evData);
+            Assert.IsFalse(anim.IsPressed, "OnPointerUp should release pressed state.");
+            Assert.IsFalse(anim.IsHovered, "OnPointerExit should release hovered state.");
         }
 
         [UnityTest]
@@ -82,6 +129,8 @@ namespace Lanefront.Tests.PlayMode
             ushort sampleId = feed.DebugUnitId;
             UnitView sampleView = installer.ViewManager.TryGetActiveView(sampleId);
             Assert.IsNotNull(sampleView, "Sample active unit must have a live pooled UnitView.");
+            float expectedUnitScale = installer.Mapper.RenderScale * UnitView.MiniatureScaleMultiplier;
+            Assert.AreEqual(expectedUnitScale, sampleView.transform.localScale.x, 1e-4f, "UnitView scale must track BattlefieldMapper.RenderScale so units stay tabletop-miniature sized.");
 
             int lane = installer.Replica.GetUnit(0).Lane;
             Vector3 expectedWorld = installer.Mapper.SimToWorld(lane, feed.DebugUnitInterpS);
@@ -192,6 +241,154 @@ namespace Lanefront.Tests.PlayMode
             Assert.AreEqual(PresentationEndReason.SuddenDeathTimeoutDraw, installer.Feed.EndReason);
             Assert.IsTrue(installer.HudView.IsResultVisible);
             Assert.AreEqual("DRAW", installer.HudView.ResultTitleText);
+        }
+
+        [UnityTest]
+        public IEnumerator MainMenu_UiSfx_VariationsDoNotRepeat_CooldownGatesSpam_AndRespectsMute()
+        {
+            AsyncOperation op = SceneManager.LoadSceneAsync(AppScenes.MainMenu);
+            while (!op.isDone)
+            {
+                yield return null;
+            }
+
+            yield return null;
+
+            GameObject settingsBtnGo = GameObject.Find("SettingsButton");
+            Assert.IsNotNull(settingsBtnGo, "SettingsButton must exist in MainMenu.");
+            UnityEngine.UI.Button settingsBtn = settingsBtnGo.GetComponent<UnityEngine.UI.Button>();
+            settingsBtn.onClick.Invoke();
+
+            UiSfxPlayer sfx = UnityEngine.Object.FindFirstObjectByType<UiSfxPlayer>();
+            Assert.IsNotNull(sfx, "UiSfxPlayer should resolve cleanly when interacting with Menu UI.");
+            Assert.AreEqual(UiSfxType.ModalOpen, sfx.LastPlayedType);
+            int initialPlays = sfx.TotalPlayCount;
+
+            // Immediate back-to-back invocation within the same frame should be throttled cleanly
+            GameObject diffBtnGo = GameObject.Find("DifficultyButton");
+            Assert.IsNotNull(diffBtnGo, "DifficultyButton must exist inside SettingsModal.");
+            UnityEngine.UI.Button diffBtn = diffBtnGo.GetComponent<UnityEngine.UI.Button>();
+            diffBtn.onClick.Invoke();
+            Assert.GreaterOrEqual(sfx.SuppressedByCooldownCount, 1, "Same-frame button spam should be suppressed cleanly.");
+
+            int lastVar = -1;
+            for (int i = 0; i < 4; i++)
+            {
+                yield return new WaitForSecondsRealtime(0.075f);
+                diffBtn.onClick.Invoke();
+                Assert.AreEqual(UiSfxType.SoftClick, sfx.LastPlayedType);
+                if (i > 0)
+                {
+                    Assert.AreNotEqual(lastVar, sfx.LastPlayedVariation, "Consecutive SoftClicks must not repeat the same variant.");
+                }
+                lastVar = sfx.LastPlayedVariation;
+            }
+            Assert.Greater(sfx.TotalPlayCount, initialPlays);
+
+            // Setting SFX slider to 0 should mute subsequent UI sounds
+            GameObject sfxSliderGo = GameObject.Find("SfxVolumeSlider");
+            Assert.IsNotNull(sfxSliderGo, "SfxVolumeSlider should exist inside SettingsModal.");
+            UnityEngine.UI.Slider sfxSlider = sfxSliderGo.GetComponent<UnityEngine.UI.Slider>();
+            sfxSlider.value = 0f;
+            yield return new WaitForSecondsRealtime(0.11f);
+            int countBeforeMutedClose = sfx.TotalPlayCount;
+
+            GameObject closeSettingsGo = GameObject.Find("CloseSettings");
+            Assert.IsNotNull(closeSettingsGo);
+            closeSettingsGo.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Assert.AreEqual(countBeforeMutedClose, sfx.TotalPlayCount, "Muted SFX slider (0%) must silence button clicks.");
+        }
+
+        [UnityTest]
+        public IEnumerator MatchFlat_HudSfx_CardSelectDeployAndReject_PlayDistinctCues()
+        {
+            PlayerPrefs.SetFloat("arroyale.sfxVol", 0.85f);
+            PlayerPrefs.Save();
+
+            MatchInstaller installer = null;
+            yield return LoadMatchFlatCoroutine(result => installer = result);
+
+            StepSeconds(installer, 5.5f);
+
+            UiSfxPlayer sfx = UnityEngine.Object.FindFirstObjectByType<UiSfxPlayer>();
+            Assert.IsNotNull(sfx, "UiSfxPlayer should resolve cleanly in Match_Flat.");
+
+            // Select slot 0 -> CardSelect
+            installer.Presenter.SelectSlot(0);
+            Assert.AreEqual(UiSfxType.CardSelect, sfx.LastPlayedType);
+
+            yield return new WaitForSecondsRealtime(0.08f);
+            // Toggle same slot off -> CardDeselect
+            installer.Presenter.SelectSlot(0);
+            Assert.AreEqual(UiSfxType.CardDeselect, sfx.LastPlayedType);
+
+            yield return new WaitForSecondsRealtime(0.08f);
+            // Outside deploy zone -> CardReject
+            Assert.IsFalse(installer.Presenter.TryDeployAt(0, 1, 11.5f, insideArenaBounds: true));
+            Assert.AreEqual(UiSfxType.CardReject, sfx.LastPlayedType);
+
+            yield return new WaitForSecondsRealtime(0.25f);
+            // Valid deploy -> CardDeploy (after sim processes tick; must not trigger CardDeselect)
+            Assert.IsTrue(installer.Presenter.TryDeployAt(0, 1, 3.0f, insideArenaBounds: true));
+            int beforeDeployCount = sfx.TotalPlayCount;
+            StepSeconds(installer, 0.10f);
+            Assert.AreEqual(UiSfxType.CardDeploy, sfx.LastPlayedType);
+            Assert.AreEqual(beforeDeployCount + 1, sfx.TotalPlayCount, "Submitting deploy should play CardDeploy cleanly without a duplicate CardDeselect.");
+        }
+
+        [UnityTest]
+        public IEnumerator MainMenu_AndMatch_EventSystemRaycast_HitsArButtonAndAllFourCards()
+        {
+            AsyncOperation menuOp = SceneManager.LoadSceneAsync(AppScenes.MainMenu);
+            while (!menuOp.isDone)
+            {
+                yield return null;
+            }
+
+            yield return null;
+
+            GameObject arBtnGo = GameObject.Find("OpenMatchArButton");
+            Assert.IsNotNull(arBtnGo, "OpenMatchArButton must exist in MainMenu.");
+            UnityEngine.EventSystems.EventSystem es = UnityEngine.EventSystems.EventSystem.current;
+            Assert.IsNotNull(es);
+
+            var rayHits = new System.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>(8);
+            Vector2 arScreenPos = RectTransformUtility.WorldToScreenPoint(null, arBtnGo.GetComponent<RectTransform>().position);
+            var pe = new UnityEngine.EventSystems.PointerEventData(es) { position = arScreenPos };
+            es.RaycastAll(pe, rayHits);
+            Assert.Greater(rayHits.Count, 0, "OpenMatchArButton center must hit Canvas UI.");
+            Assert.IsTrue(rayHits[0].gameObject == arBtnGo || rayHits[0].gameObject.transform.IsChildOf(arBtnGo.transform),
+                $"OpenMatchArButton must not be blocked; hit {rayHits[0].gameObject.name}");
+
+            MatchInstaller installer = null;
+            yield return LoadMatchFlatCoroutine(result => installer = result);
+
+            StepSeconds(installer, 5.5f);
+            Canvas hudCanvas = installer.HudView.GetComponent<Canvas>();
+            Camera hudCam = hudCanvas != null && hudCanvas.renderMode != RenderMode.ScreenSpaceOverlay ? hudCanvas.worldCamera : null;
+            es = UnityEngine.EventSystems.EventSystem.current;
+
+            for (int c = 0; c < 4; c++)
+            {
+                GameObject cardGo = GameObject.Find($"CardSlot_{c}");
+                Assert.IsNotNull(cardGo, $"CardSlot_{c} must exist.");
+                CardSlotView cardView = cardGo.GetComponent<CardSlotView>();
+                Assert.IsNotNull(cardView);
+
+                Vector2 cardPos = RectTransformUtility.WorldToScreenPoint(hudCam, cardGo.GetComponent<RectTransform>().position);
+                pe.position = cardPos;
+                rayHits.Clear();
+                es.RaycastAll(pe, rayHits);
+                Assert.Greater(rayHits.Count, 0, $"CardSlot_{c} must hit Canvas UI.");
+                Assert.IsTrue(rayHits[0].gameObject == cardGo || rayHits[0].gameObject.transform.IsChildOf(cardGo.transform),
+                    $"CardSlot_{c} is blocked by {rayHits[0].gameObject.name}");
+
+                // Tap sequence (including slight thumb jitter under drag threshold) must select card c cleanly
+                cardView.OnPointerDown(new UnityEngine.EventSystems.PointerEventData(es) { position = cardPos });
+                cardView.OnDrag(new UnityEngine.EventSystems.PointerEventData(es) { position = cardPos + new Vector2(10f, 12f) });
+                cardView.OnPointerUp(new UnityEngine.EventSystems.PointerEventData(es) { position = cardPos + new Vector2(10f, 12f) });
+                Assert.AreEqual(c, installer.Presenter.SelectedSlot, $"Tapping CardSlot_{c} must select slot {c}.");
+            }
         }
 
         static IEnumerator LoadMatchFlatCoroutine(Action<MatchInstaller> onReady)

@@ -40,7 +40,7 @@ namespace Lanefront.Presentation
                 }
 
                 go.transform.SetParent(transform, false);
-                go.transform.localScale = new Vector3(0.85f, 0.22f, 0.85f);
+                go.transform.localScale = new Vector3(0.72f, 0.16f, 0.72f);
                 _markers[i] = go.transform;
                 _renderers[i] = go.GetComponent<MeshRenderer>();
                 _renderers[i].sharedMaterial = mat;

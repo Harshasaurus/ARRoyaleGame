@@ -19,5 +19,5 @@ MonoBehaviour:
   Unit: {fileID: 11400000, guid: 241b489c7d88e15489f7c62585b40109, type: 2}
   SpawnCount: 1
   SpawnSpacing: 0
-  Icon: {fileID: 0}
+  Icon: {fileID: 21300000, guid: 184a904b60d49d541adc4975e2acfd6e, type: 3}
   AccentColor: {r: 0.92, g: 0.46, b: 0.16, a: 1}

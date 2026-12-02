@@ -12,6 +12,7 @@ namespace Lanefront.UI
     public sealed class MatchHudView : MonoBehaviour
     {
         [Header("Top Bar")]
+        [SerializeField] GameObject _topBarContainer;
         [SerializeField] Button _pauseButton;
         [SerializeField] Image _enemyBaseFill;
         [SerializeField] TMP_Text _enemyBaseHpLabel;
@@ -77,13 +78,21 @@ namespace Lanefront.UI
         [SerializeField] Button _scaleUpButton;
         [SerializeField] TMP_Text _scaleValueLabel;
 
+        [Header("Audio")]
+        [SerializeField] UiAudioPack _audioPack;
+
         MatchPresentationFeed _feed;
         HudPresenter _presenter;
         ISettingsService _settings;
         ITorchController _torchController;
         IArSurfacePlacer _surfacePlacer;
         IArEnvironmentController _arEnvController;
+        UiSfxPlayer _sfx;
         bool _isArMode;
+
+        int _lastHandledSelection = -1;
+        bool _suppressNextDeselectSfx;
+        bool _pendingTorchSfx;
 
         float _toastTimer;
         int _lastEnemyHp = -1;
@@ -199,6 +208,12 @@ namespace Lanefront.UI
             _debugMetricsLabel = debugMetricsLabel;
         }
 
+        /// <summary>Registers TopEdgeBar container so AR scan overlay can toggle battle HUD bars cleanly.</summary>
+        public void SetTopBarContainer(GameObject topBarContainer)
+        {
+            _topBarContainer = topBarContainer;
+        }
+
         /// <summary>Assigns optional AR camera controls built by M3ProjectSetup for Match_AR.</summary>
         public void AssignArReferences(
             Button flashlightButton,
@@ -271,9 +286,20 @@ namespace Lanefront.UI
         /// <summary>Updates AR placement scan overlay, prompt, and fallback button visibility cleanly.</summary>
         public void SetArOriginOverlay(bool showScanOverlay, string statusMessage, bool showPlaceOnTableButton)
         {
+            bool showScan = _isArMode && showScanOverlay;
             if (_arScanOverlay != null)
             {
-                _arScanOverlay.SetActive(_isArMode && showScanOverlay);
+                _arScanOverlay.SetActive(showScan);
+            }
+
+            if (_topBarContainer != null)
+            {
+                _topBarContainer.SetActive(!showScan);
+            }
+
+            if (_bottomBarContainer != null)
+            {
+                _bottomBarContainer.gameObject.SetActive(!showScan);
             }
 
             if (_arScanStatusLabel != null && !string.IsNullOrEmpty(statusMessage))
@@ -283,8 +309,14 @@ namespace Lanefront.UI
 
             if (_arPlaceTableButton != null)
             {
-                _arPlaceTableButton.gameObject.SetActive(_isArMode && showScanOverlay && showPlaceOnTableButton);
+                _arPlaceTableButton.gameObject.SetActive(showScan && showPlaceOnTableButton);
             }
+        }
+
+        /// <summary>Assigns top-edge bar container reference so scanning overlay hides it cleanly.</summary>
+        public void SetAudioPack(UiAudioPack audioPack)
+        {
+            _audioPack = audioPack;
         }
 
         /// <summary>Wires presenter, presentation feed, and settings from MatchInstaller.</summary>
@@ -294,10 +326,21 @@ namespace Lanefront.UI
             _feed = feed;
             _presenter = presenter;
             _settings = settings;
+            _sfx = UiSfxPlayer.Resolve(_audioPack, _settings);
+            _lastHandledSelection = -1;
+            _suppressNextDeselectSfx = false;
+            _pendingTorchSfx = false;
+
+            if (_feed != null)
+            {
+                _feed.CardAccepted += HandleFeedCardAccepted;
+            }
 
             if (_presenter != null)
             {
                 _presenter.ViewDirty += RefreshAll;
+                _presenter.SelectionChanged += HandlePresenterSelectionChanged;
+                _presenter.CardDeploySubmitted += HandleCardDeploySubmitted;
                 _presenter.RejectionFeedback += HandleRejectionFeedback;
                 _presenter.BannerToast += ShowToast;
             }
@@ -309,6 +352,7 @@ namespace Lanefront.UI
                     continue;
                 }
 
+                _cardSlots[i].SetSlotIndex(i);
                 _cardSlots[i].Tapped += HandleSlotTapped;
                 _cardSlots[i].DragMoved += HandleSlotDragMoved;
                 _cardSlots[i].DragReleased += HandleSlotDragReleased;
@@ -351,9 +395,16 @@ namespace Lanefront.UI
 
         void Unwire()
         {
+            if (_feed != null)
+            {
+                _feed.CardAccepted -= HandleFeedCardAccepted;
+            }
+
             if (_presenter != null)
             {
                 _presenter.ViewDirty -= RefreshAll;
+                _presenter.SelectionChanged -= HandlePresenterSelectionChanged;
+                _presenter.CardDeploySubmitted -= HandleCardDeploySubmitted;
                 _presenter.RejectionFeedback -= HandleRejectionFeedback;
                 _presenter.BannerToast -= ShowToast;
             }
@@ -826,6 +877,32 @@ namespace Lanefront.UI
             _lastPhase = (PresentationPhase)255;
         }
 
+        void HandlePresenterSelectionChanged(int newSlot)
+        {
+            if (newSlot >= 0 && newSlot != _lastHandledSelection)
+            {
+                PlaySfx(UiSfxType.CardSelect);
+            }
+            else if (newSlot < 0 && _lastHandledSelection >= 0 && !_suppressNextDeselectSfx)
+            {
+                PlaySfx(UiSfxType.CardDeselect);
+            }
+
+            _suppressNextDeselectSfx = false;
+            _lastHandledSelection = newSlot;
+        }
+
+        void HandleCardDeploySubmitted(int slotIndex)
+        {
+            _suppressNextDeselectSfx = true;
+        }
+
+        void HandleFeedCardAccepted(byte slotIndex)
+        {
+            _suppressNextDeselectSfx = true;
+            PlaySfx(UiSfxType.CardDeploy);
+        }
+
         void HandleSlotTapped(int slotIndex) => _presenter?.SelectSlot(slotIndex);
         void HandleSlotDragMoved(int slotIndex, Vector2 screenPos)
         {
@@ -839,19 +916,40 @@ namespace Lanefront.UI
 
         void HandleRejectionFeedback(int slotIndex, PresentationRejectReason reason, string msg)
         {
+            PlaySfx(UiSfxType.CardReject);
             if (slotIndex >= 0 && slotIndex < _cardSlots.Length && _cardSlots[slotIndex] != null)
             {
                 _cardSlots[slotIndex].TriggerRejectShake();
             }
         }
 
-        void HandlePauseClicked() => _presenter?.TogglePause();
-        void HandleResumeClicked() => _presenter?.ResumeGame();
-        void HandleHelpClicked() => _presenter?.ToggleHelp();
-        void HandleResetCamClicked() => ResetCameraRequested?.Invoke();
+        void HandlePauseClicked()
+        {
+            _presenter?.TogglePause();
+            PlaySfx(_presenter != null && _presenter.PauseMenuOpen ? UiSfxType.ModalOpen : UiSfxType.ModalClose);
+        }
+
+        void HandleResumeClicked()
+        {
+            _presenter?.ResumeGame();
+            PlaySfx(UiSfxType.ModalClose);
+        }
+
+        void HandleHelpClicked()
+        {
+            _presenter?.ToggleHelp();
+            PlaySfx(_presenter != null && _presenter.HelpOpen ? UiSfxType.ModalOpen : UiSfxType.ModalClose);
+        }
+
+        void HandleResetCamClicked()
+        {
+            PlaySfx(UiSfxType.SoftClick);
+            ResetCameraRequested?.Invoke();
+        }
 
         void HandleDebugToggleClicked()
         {
+            PlaySfx(UiSfxType.SoftClick);
             if (_settings != null)
             {
                 _settings.DebugOverlayEnabled = !_settings.DebugOverlayEnabled;
@@ -874,27 +972,34 @@ namespace Lanefront.UI
             _settings.LeftHandedLayout = !_settings.LeftHandedLayout;
             _settings.Save();
             ApplyLayoutPreference();
+            PlaySfx(_settings.LeftHandedLayout ? UiSfxType.ToggleOn : UiSfxType.ToggleOff);
         }
 
         void HandleRematchClicked()
         {
+            _lastHandledSelection = -1;
+            _suppressNextDeselectSfx = false;
+            PlaySfx(UiSfxType.BattleStart);
             ForceResetDisplayCache();
             _presenter?.RequestRematch();
         }
 
         void HandleQuitToMenuClicked()
         {
+            PlaySfx(UiSfxType.SoftClick);
             _presenter?.RequestQuitMatch();
             BackToMenuRequested?.Invoke();
         }
 
         void HandleScanMenuClicked()
         {
+            PlaySfx(UiSfxType.SoftClick);
             BackToMenuRequested?.Invoke();
         }
 
         void HandleReanchorClicked()
         {
+            PlaySfx(UiSfxType.SoftClick);
             ReanchorRequested?.Invoke();
         }
 
@@ -902,7 +1007,12 @@ namespace Lanefront.UI
         {
             if (_surfacePlacer != null && !_surfacePlacer.TryAutoPlaceOnDetectedPlane())
             {
+                PlaySfx(UiSfxType.CardReject);
                 ShowToast("Move phone slowly to detect a flat table");
+            }
+            else
+            {
+                PlaySfx(UiSfxType.ArScanStart);
             }
         }
 
@@ -910,29 +1020,37 @@ namespace Lanefront.UI
         {
             if (_torchController == null)
             {
+                PlaySfx(UiSfxType.CardReject);
                 ShowToast("Flashlight only available in AR mode");
                 return;
             }
 
             if (!_torchController.IsSupported)
             {
+                PlaySfx(UiSfxType.CardReject);
                 ShowToast("Flashlight unavailable on this camera");
                 RefreshTorchVisual(false);
                 return;
             }
 
+            _pendingTorchSfx = true;
             _torchController.ToggleTorch();
         }
 
         void HandleTorchStateChanged(bool isOn)
         {
             RefreshTorchVisual(isOn);
+            if (_pendingTorchSfx)
+            {
+                _pendingTorchSfx = false;
+                PlaySfx(isOn ? UiSfxType.ToggleOn : UiSfxType.ToggleOff);
+            }
         }
 
         void RefreshTorchVisual(bool isOn)
         {
-            Color bg = isOn ? new Color(1.0f, 0.78f, 0.14f, 1f) : new Color(0.16f, 0.28f, 0.42f, 1f);
-            Color fg = isOn ? new Color(0.15f, 0.09f, 0.02f, 1f) : Color.white;
+            Color bg = isOn ? new Color(1.0f, 0.82f, 0.18f, 1f) : Color.white;
+            Color fg = isOn ? new Color(0.18f, 0.10f, 0.02f, 1f) : Color.white;
             if (_flashlightBg != null) _flashlightBg.color = bg;
             if (_arScanFlashlightBg != null) _arScanFlashlightBg.color = bg;
             if (_flashlightLabel != null)
@@ -953,10 +1071,30 @@ namespace Lanefront.UI
             _settings.Save();
             _arEnvController?.SetOcclusionEnabled(_settings.OcclusionEnabled);
             RefreshArSettingsLabels();
+            PlaySfx(_settings.OcclusionEnabled ? UiSfxType.ToggleOn : UiSfxType.ToggleOff);
         }
 
-        void HandleScaleDownClicked() => AdjustRenderScale(-0.01f);
-        void HandleScaleUpClicked() => AdjustRenderScale(0.01f);
+        void HandleScaleDownClicked()
+        {
+            PlaySfx(UiSfxType.SoftClick);
+            AdjustRenderScale(-0.01f);
+        }
+
+        void HandleScaleUpClicked()
+        {
+            PlaySfx(UiSfxType.SoftClick);
+            AdjustRenderScale(0.01f);
+        }
+
+        void PlaySfx(UiSfxType type)
+        {
+            if (_sfx == null)
+            {
+                _sfx = UiSfxPlayer.Resolve(_audioPack, _settings);
+            }
+
+            _sfx?.Play(type);
+        }
 
         void AdjustRenderScale(float delta)
         {

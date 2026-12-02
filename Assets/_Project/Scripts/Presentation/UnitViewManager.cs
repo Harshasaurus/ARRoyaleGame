@@ -155,9 +155,10 @@ namespace Lanefront.Presentation
                     if (_activeById.TryGetValue(ev.TargetId, out UnitView ally))
                     {
                         ProjectileVisual beam = _projectilePool.Rent();
+                        float offsetH = 0.42f * _mapper.RenderScale * UnitView.MiniatureScaleMultiplier;
                         beam.Launch(
-                            mender.transform.position + Vector3.up * (0.6f * _mapper.RenderScale),
-                            ally.transform.position + Vector3.up * (0.6f * _mapper.RenderScale),
+                            mender.transform.position + Vector3.up * offsetH,
+                            ally.transform.position + Vector3.up * offsetH,
                             new Color(0.28f, 0.96f, 0.56f),
                             _mapper.RenderScale,
                             duration: 0.22f,
@@ -272,7 +273,7 @@ namespace Lanefront.Presentation
             else if (_activeById.TryGetValue(ev.UnitId, out UnitView attacker))
             {
                 attacker.TriggerAttackLunge();
-                startPos = attacker.transform.position + Vector3.up * (0.5f * _mapper.RenderScale);
+                startPos = attacker.transform.position + Vector3.up * (0.45f * _mapper.RenderScale * UnitView.MiniatureScaleMultiplier);
             }
             else
             {
@@ -292,7 +293,7 @@ namespace Lanefront.Presentation
             }
             else if (_activeById.TryGetValue(ev.TargetId, out UnitView targetUnit))
             {
-                endPos = targetUnit.transform.position + Vector3.up * (0.4f * _mapper.RenderScale);
+                endPos = targetUnit.transform.position + Vector3.up * (0.35f * _mapper.RenderScale * UnitView.MiniatureScaleMultiplier);
             }
             else
             {

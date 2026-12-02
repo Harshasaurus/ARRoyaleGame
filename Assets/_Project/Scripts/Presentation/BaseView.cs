@@ -214,7 +214,14 @@ namespace Lanefront.Presentation
             Collider c = go.GetComponent<Collider>();
             if (c != null)
             {
-                Destroy(c);
+                if (Application.isPlaying)
+                {
+                    Destroy(c);
+                }
+                else
+                {
+                    DestroyImmediate(c);
+                }
             }
         }
     }

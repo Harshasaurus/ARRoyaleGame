@@ -31,7 +31,7 @@ namespace Lanefront.Core
             _renderScale = Mathf.Clamp(PlayerPrefs.GetFloat(KeyRenderScale, 0.05f), 0.03f, 0.08f);
             _leftHandedLayout = PlayerPrefs.GetInt(KeyLeftHanded, 0) != 0;
             _shadowsEnabled = PlayerPrefs.GetInt(KeyShadows, 1) != 0;
-            _occlusionEnabled = PlayerPrefs.GetInt(KeyOcclusion, 1) != 0;
+            _occlusionEnabled = PlayerPrefs.GetInt(KeyOcclusion, 0) != 0;
             _hapticsEnabled = PlayerPrefs.GetInt(KeyHaptics, 1) != 0;
             _debugOverlayEnabled = PlayerPrefs.GetInt(KeyDebugOverlay, 0) != 0;
             _musicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(KeyMusic, 0.7f));

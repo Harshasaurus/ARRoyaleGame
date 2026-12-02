@@ -18,6 +18,7 @@ namespace Lanefront.UI
         public bool HelpOpen => _helpOpen;
 
         public event Action<int> SelectionChanged;
+        public event Action<int> CardDeploySubmitted;
         public event Action<int, PresentationRejectReason, string> RejectionFeedback;
         public event Action<string> BannerToast;
         public event Action ViewDirty;
@@ -111,6 +112,7 @@ namespace Lanefront.UI
             }
 
             float clampedS = Math.Clamp(rawS, _feed.DeployZoneMin, _feed.DeployZoneMax);
+            CardDeploySubmitted?.Invoke(slotIndex);
             _feed.SubmitPlayCard((byte)slotIndex, (byte)lane, clampedS);
             SetSelectedSlot(-1);
             return true;

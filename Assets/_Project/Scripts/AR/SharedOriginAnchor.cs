@@ -17,6 +17,7 @@ namespace Lanefront.AR
         const string Tag = "AR.SharedOrigin";
 
         [Header("AR Managers")]
+        [SerializeField] ARSession _arSession;
         [SerializeField] ARTrackedImageManager _trackedImageManager;
         [SerializeField] ARAnchorManager _anchorManager;
         [SerializeField] ARPlaneManager _planeManager;
@@ -65,6 +66,12 @@ namespace Lanefront.AR
             _planeManager = planeManager;
             _raycastManager = raycastManager;
             _arCamera = arCamera;
+        }
+
+        /// <summary>Assigns ARSession cleanly so permission grants can restart stalled sessions.</summary>
+        public void ConfigureSession(ARSession arSession)
+        {
+            _arSession = arSession;
         }
 
         void OnEnable()
@@ -146,7 +153,7 @@ namespace Lanefront.AR
             BeginSearch();
         }
 
-        /// <summary>Fallback placement via ARRaycast against detected horizontal table planes.</summary>
+        /// <summary>Fallback placement via ARRaycast against detected horizontal table planes or surface feature points.</summary>
         public bool TryPlaceAtScreenPoint(Vector2 screenPoint)
         {
             if (State == OriginState.Locked || _isLocking || _raycastManager == null)
@@ -155,44 +162,82 @@ namespace Lanefront.AR
             }
 
             _raycastHits.Clear();
-            if (!_raycastManager.Raycast(screenPoint, _raycastHits, TrackableType.PlaneWithinPolygon))
+            if (_raycastManager.Raycast(screenPoint, _raycastHits, TrackableType.PlaneWithinPolygon | TrackableType.PlaneWithinBounds))
             {
-                return false;
+                for (int i = 0; i < _raycastHits.Count; i++)
+                {
+                    ARRaycastHit hit = _raycastHits[i];
+                    if (Vector3.Angle(hit.pose.up, Vector3.up) > _maxTiltDegrees)
+                    {
+                        continue;
+                    }
+
+                    Pose aligned = BuildCameraAlignedPose(hit.pose.position);
+                    _ = LockOriginAsync(aligned, viaMarker: false);
+                    return true;
+                }
             }
 
-            for (int i = 0; i < _raycastHits.Count; i++)
+            _raycastHits.Clear();
+            if (_raycastManager.Raycast(screenPoint, _raycastHits, TrackableType.FeaturePoint))
             {
-                ARRaycastHit hit = _raycastHits[i];
-                if (Vector3.Angle(hit.pose.up, Vector3.up) > _maxTiltDegrees)
+                for (int i = 0; i < _raycastHits.Count; i++)
                 {
-                    continue;
-                }
+                    ARRaycastHit hit = _raycastHits[i];
+                    float dist = _arCamera != null ? Vector3.Distance(_arCamera.transform.position, hit.pose.position) : 1.0f;
+                    if (dist < 0.25f || dist > 3.5f)
+                    {
+                        continue;
+                    }
 
-                Pose aligned = BuildCameraAlignedPose(hit.pose.position);
-                _ = LockOriginAsync(aligned, viaMarker: false);
-                return true;
+                    Pose aligned = BuildCameraAlignedPose(hit.pose.position);
+                    _ = LockOriginAsync(aligned, viaMarker: false);
+                    return true;
+                }
             }
 
             return false;
         }
 
-        /// <summary>Places the battlefield at the center of the first detected horizontal plane.</summary>
+        /// <summary>Places the battlefield at the center of a detected horizontal plane, surface hit, or camera tabletop fallback.</summary>
         public bool TryAutoPlaceOnDetectedPlane()
         {
-            if (State == OriginState.Locked || _isLocking || _planeManager == null)
+            if (State == OriginState.Locked || _isLocking)
             {
                 return false;
             }
 
-            foreach (ARPlane plane in _planeManager.trackables)
+            if (_planeManager != null)
             {
-                if (plane != null && plane.trackingState == TrackingState.Tracking &&
-                    plane.alignment == PlaneAlignment.HorizontalUp)
+                foreach (ARPlane plane in _planeManager.trackables)
                 {
-                    Pose aligned = BuildCameraAlignedPose(plane.center);
-                    _ = LockOriginAsync(aligned, viaMarker: false);
-                    return true;
+                    if (plane != null && plane.trackingState == TrackingState.Tracking &&
+                        plane.alignment == PlaneAlignment.HorizontalUp)
+                    {
+                        Pose aligned = BuildCameraAlignedPose(plane.center);
+                        _ = LockOriginAsync(aligned, viaMarker: false);
+                        return true;
+                    }
                 }
+            }
+
+            if (TryPlaceAtScreenPoint(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f)))
+            {
+                return true;
+            }
+
+            if (ARSession.state == ARSessionState.SessionTracking && _arCamera != null)
+            {
+                Vector3 fwd = Vector3.ProjectOnPlane(_arCamera.transform.forward, Vector3.up);
+                if (fwd.sqrMagnitude < 1e-4f)
+                {
+                    fwd = Vector3.forward;
+                }
+
+                Vector3 tabletopPos = _arCamera.transform.position + fwd.normalized * 0.85f + Vector3.down * 0.35f;
+                Pose fallbackPose = BuildCameraAlignedPose(tabletopPos);
+                _ = LockOriginAsync(fallbackPose, viaMarker: false);
+                return true;
             }
 
             return false;
@@ -267,7 +312,15 @@ namespace Lanefront.AR
             {
                 SetStatus("Camera permission required for AR...");
                 var callbacks = new PermissionCallbacks();
-                callbacks.PermissionGranted += _ => BeginSearch();
+                callbacks.PermissionGranted += _ =>
+                {
+                    if (_arSession == null)
+                    {
+                        _arSession = FindFirstObjectByType<ARSession>();
+                    }
+                    _arSession?.Reset();
+                    BeginSearch();
+                };
                 callbacks.PermissionDenied += _ => SetStatus("Camera permission denied. Enable in Settings.");
                 Permission.RequestUserPermission(Permission.Camera, callbacks);
                 return;
@@ -351,6 +404,7 @@ namespace Lanefront.AR
                 case ARSessionState.SessionTracking:
                     if (State == OriginState.Searching)
                     {
+                        _hasHorizontalPlane = true;
                         UpdateSearchPrompt();
                     }
                     break;

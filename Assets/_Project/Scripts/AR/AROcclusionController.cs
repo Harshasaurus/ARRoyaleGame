@@ -17,7 +17,7 @@ namespace Lanefront.AR
             _occlusionManager = occlusionManager;
         }
 
-        /// <summary>Enables or disables ARCore environment depth occlusion.</summary>
+        /// <summary>Enables or disables ARCore environment depth occlusion safely when hardware-supported.</summary>
         public void SetOcclusionEnabled(bool enabled)
         {
             if (_occlusionManager == null)
@@ -25,10 +25,17 @@ namespace Lanefront.AR
                 return;
             }
 
-            _occlusionManager.enabled = enabled;
-            _occlusionManager.requestedEnvironmentDepthMode = enabled
+            bool depthSupported = _occlusionManager.descriptor != null &&
+                                  _occlusionManager.descriptor.environmentDepthImageSupported == Supported.Supported;
+            bool enableDepth = enabled && depthSupported;
+
+            // Keep _occlusionManager.enabled untouched to avoid AR Foundation OnDisable NRE when subsystem is uninitialized.
+            _occlusionManager.requestedEnvironmentDepthMode = enableDepth
                 ? EnvironmentDepthMode.Fastest
                 : EnvironmentDepthMode.Disabled;
+            _occlusionManager.requestedOcclusionPreferenceMode = enableDepth
+                ? OcclusionPreferenceMode.PreferEnvironmentOcclusion
+                : OcclusionPreferenceMode.NoOcclusion;
             _occlusionManager.requestedHumanStencilMode = HumanSegmentationStencilMode.Disabled;
             _occlusionManager.requestedHumanDepthMode = HumanSegmentationDepthMode.Disabled;
         }

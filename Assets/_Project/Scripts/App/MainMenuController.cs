@@ -37,9 +37,7 @@ namespace Lanefront.App
         {
             if (_view != null)
             {
-                _view.SetHeader(
-                    "ARRoyale",
-                    "Tabletop 3-Lane Strategy  |  Battle AI on a flat table now or test the AR Camera feed.");
+                _view.SetHeader("ARRoyale", "Tabletop AR Arena · 3 Lanes");
                 _view.BindSettings(_settings);
                 _view.PlayVsAiRequested += HandlePlayVsAiRequested;
                 _view.MatchArRequested += HandleMatchArRequested;
