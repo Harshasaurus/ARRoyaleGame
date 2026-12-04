@@ -154,19 +154,19 @@ namespace Lanefront.Presentation
         {
             var canvasGo = new GameObject("BaseHpCanvas", typeof(RectTransform), typeof(Canvas));
             canvasGo.transform.SetParent(transform, false);
-            canvasGo.transform.localPosition = new Vector3(0f, 2.75f, 0f);
-            canvasGo.transform.localScale = Vector3.one * 0.022f;
+            canvasGo.transform.localPosition = new Vector3(0f, _isKingTower ? 2.40f : 1.98f, 0f);
+            canvasGo.transform.localScale = Vector3.one * (_isKingTower ? 0.0135f : 0.012f);
 
             _worldCanvas = canvasGo.GetComponent<Canvas>();
             _worldCanvas.renderMode = RenderMode.WorldSpace;
 
             RectTransform rt = canvasGo.GetComponent<RectTransform>();
-            rt.sizeDelta = new Vector2(180f, 44f);
+            rt.sizeDelta = new Vector2(116f, 38f);
 
             var bgGo = new GameObject("Plate", typeof(RectTransform), typeof(Image));
             bgGo.transform.SetParent(rt, false);
             Image bgImg = bgGo.GetComponent<Image>();
-            bgImg.color = new Color(0.06f, 0.10f, 0.16f, 0.88f);
+            bgImg.color = new Color(0.06f, 0.10f, 0.16f, 0.86f);
             RectTransform bgRt = bgGo.GetComponent<RectTransform>();
             bgRt.anchorMin = Vector2.zero;
             bgRt.anchorMax = Vector2.one;
@@ -179,9 +179,9 @@ namespace Lanefront.Presentation
             _hpFillImage.color = _baseColor;
             RectTransform fillRt = fillGo.GetComponent<RectTransform>();
             fillRt.anchorMin = new Vector2(0f, 0f);
-            fillRt.anchorMax = new Vector2(1f, 0.34f);
-            fillRt.offsetMin = new Vector2(6f, 5f);
-            fillRt.offsetMax = new Vector2(-6f, 0f);
+            fillRt.anchorMax = new Vector2(1f, 0.28f);
+            fillRt.offsetMin = new Vector2(4f, 3f);
+            fillRt.offsetMax = new Vector2(-4f, 0f);
 
             var textGo = new GameObject("HpText", typeof(RectTransform), typeof(TextMeshProUGUI));
             textGo.transform.SetParent(rt, false);
@@ -191,15 +191,15 @@ namespace Lanefront.Presentation
                 tmp.font = font;
                 tmp.fontSharedMaterial = font.material;
             }
-            tmp.fontSize = 22f;
+            tmp.fontSize = 23f;
             tmp.fontStyle = FontStyles.Bold;
             tmp.alignment = TextAlignmentOptions.Center;
             tmp.color = Color.white;
             RectTransform txtRt = textGo.GetComponent<RectTransform>();
-            txtRt.anchorMin = new Vector2(0f, 0.32f);
+            txtRt.anchorMin = new Vector2(0f, 0.28f);
             txtRt.anchorMax = new Vector2(1f, 1f);
-            txtRt.offsetMin = new Vector2(4f, 0f);
-            txtRt.offsetMax = new Vector2(-4f, -2f);
+            txtRt.offsetMin = new Vector2(3f, 0f);
+            txtRt.offsetMax = new Vector2(-3f, -1f);
             _hpLabel = tmp;
         }
 
@@ -284,7 +284,7 @@ namespace Lanefront.Presentation
             _lastRatio = ratio;
             if (_hpFillImage != null)
             {
-                _hpFillImage.rectTransform.anchorMax = new Vector2(Mathf.Max(0.01f, ratio), 0.34f);
+                _hpFillImage.rectTransform.anchorMax = new Vector2(Mathf.Max(0.01f, ratio), 0.28f);
             }
 
             int intHp = Mathf.Max(0, Mathf.CeilToInt(hp));
