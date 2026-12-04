@@ -7,9 +7,9 @@
 ARRoyale renders up to `40` active tabletop miniature units plus projectiles, bases, health bars, and impact VFX simultaneously on mobile AR hardware (`ARM64` + ARCore background camera + depth occlusion) while enforcing `0 B/frame` steady-state managed GC allocations (`DeterminismAndAllocationTests` & `MatchFlatPlayModeTests`).
 
 ## Decision
-Represent all 8 unit archetypes and combat bursts via **procedural hierarchical transforms (`UnitView`, `BaseView`) and pooled geometric bursts (`EffectBurstView`, `MatchEffectPool`)** backed by shared GPU-instanced URP Lit/Unlit materials and `MaterialPropertyBlock` tints rather than SkinnedMeshRenderer skeletal animation clips or dynamically allocated ParticleSystem prefabs:
-1. Each `UnitView` composes 4 modular sub-meshes around a local `VisualPivot` with cached rest poses (`_partRestPos`, `_partRestRot`).
-2. `UpdateArticulatedSubParts` applies archetype-specific motion per `defId`: wing flapping (`Skyraider`), spinning halo (`Mender`), barrel recoil (`Mortar`), weapon/shield swing (`Footman`, `Bulwark`, `Warlord`), bow recoil (`Archer`), and high-cadence scurry hops (`Swarm`).
+Represent all 9 unit archetypes and combat bursts via **procedural hierarchical transforms (`UnitView`, `BaseView`) and pooled geometric bursts (`EffectBurstView`, `MatchEffectPool`)** backed by shared GPU-instanced URP Lit/Unlit materials and `MaterialPropertyBlock` tints rather than SkinnedMeshRenderer skeletal animation clips or dynamically allocated ParticleSystem prefabs:
+1. Each `UnitView` composes multi-part modular meshes (`UnitModelBuilder`) around a local `VisualPivot` with cached rest poses.
+2. `UpdateArticulatedSubParts` applies archetype-specific motion per `defId`: wing flapping (`Skyraider`), spinning halo (`Mender`), barrel recoil (`Mortar`), weapon/shield swing (`Footman`, `Bulwark`, `Warlord`, `Lancer` lance thrust), bow recoil (`Archer`), and high-cadence scurry hops (`Swarm`).
 3. Combat impacts, spawns, mortar AoE blasts, heal pulses, death poofs, and victory bursts rent from a 48-slot pre-warmed `MatchEffectPool`, avoiding per-frame shader variants, coroutine allocations, or particle sub-emitter churn.
 4. `OrbitCameraController.TriggerShake` shakes camera framing in `Match_Flat` while leaving AR camera tracking untouched in `Match_AR` (`BaseView` physically trembles on the mat instead).
 

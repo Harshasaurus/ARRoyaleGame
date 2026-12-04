@@ -10,7 +10,7 @@ namespace Lanefront.App.Editor
     /// <summary>Command-line and menu build helper for Android APK generation.</summary>
     public static class M0BuildRunner
     {
-        const string DefaultApkPath = "Builds/ARRoyale-M0.apk";
+        const string DefaultApkPath = "Builds/ARRoyale-v1.0.0.apk";
         const string AppIconPath = "Assets/_Project/Art/Icons/AppIcon_1024.png";
 
         /// <summary>Builds an Android APK from the currently enabled scenes in EditorBuildSettings.</summary>
@@ -84,7 +84,7 @@ namespace Lanefront.App.Editor
 
             PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { iconTex }, IconKind.Any);
 
-            PlatformIconKind[] kinds = PlayerSettings.GetSupportedIconKindsForPlatform(BuildTargetGroup.Android);
+            PlatformIconKind[] kinds = PlayerSettings.GetSupportedIconKinds(NamedBuildTarget.Android);
             for (int k = 0; k < kinds.Length; k++)
             {
                 PlatformIcon[] icons = PlayerSettings.GetPlatformIcons(NamedBuildTarget.Android, kinds[k]);
