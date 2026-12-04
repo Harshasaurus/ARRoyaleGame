@@ -20,6 +20,13 @@ namespace Lanefront.Sim
         public float BaseMaxHpA;
         public float BaseHpB;
         public float BaseMaxHpB;
+        public float SideTowerMaxHp;
+        public float LeftTowerHpA;
+        public float RightTowerHpA;
+        public float LeftTowerHpB;
+        public float RightTowerHpB;
+        public bool KingAwakeA;
+        public bool KingAwakeB;
         public float LaneLength;
 
         /// <summary>Copies all state fields and active SnapshotUnits from source without allocating.</summary>
@@ -39,6 +46,13 @@ namespace Lanefront.Sim
             BaseMaxHpA = source.BaseMaxHpA;
             BaseHpB = source.BaseHpB;
             BaseMaxHpB = source.BaseMaxHpB;
+            SideTowerMaxHp = source.SideTowerMaxHp;
+            LeftTowerHpA = source.LeftTowerHpA;
+            RightTowerHpA = source.RightTowerHpA;
+            LeftTowerHpB = source.LeftTowerHpB;
+            RightTowerHpB = source.RightTowerHpB;
+            KingAwakeA = source.KingAwakeA;
+            KingAwakeB = source.KingAwakeB;
             LaneLength = source.LaneLength;
 
             if (Count > 0)
@@ -63,6 +77,13 @@ namespace Lanefront.Sim
             BaseMaxHpA = world.Bases[SimConstants.OwnerA].MaxHp;
             BaseHpB = world.Bases[SimConstants.OwnerB].Hp;
             BaseMaxHpB = world.Bases[SimConstants.OwnerB].MaxHp;
+            SideTowerMaxHp = world.SideTowers[0].MaxHp;
+            LeftTowerHpA = world.SideTowers[0].Hp;
+            RightTowerHpA = world.SideTowers[1].Hp;
+            LeftTowerHpB = world.SideTowers[2].Hp;
+            RightTowerHpB = world.SideTowers[3].Hp;
+            KingAwakeA = world.Bases[SimConstants.OwnerA].IsAwake;
+            KingAwakeB = world.Bases[SimConstants.OwnerB].IsAwake;
             LaneLength = world.Rules.LaneLength;
 
             UnitStore store = world.Units;

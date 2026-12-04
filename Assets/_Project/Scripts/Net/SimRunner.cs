@@ -25,10 +25,15 @@ namespace Lanefront.Net
         float _lastReportedEnergy;
         byte _lastH0, _lastH1, _lastH2, _lastH3, _lastNext;
         bool _hasReportedPlayerState;
+        float _lastOppReportedEnergy;
+        byte _lastOppH0, _lastOppH1, _lastOppH2, _lastOppH3, _lastOppNext;
+        bool _hasReportedOppState;
 
         public event Action<MatchEvent> EventEmitted;
         public event Action<SnapshotFrame> SnapshotEmitted;
         public event Action<PlayerSnapshotState> PlayerStateEmitted;
+        public event Action<PlayerSnapshotState> OpponentPlayerStateEmitted;
+        public event Action<PlayCardCommand, int> CommandRecorded;
 
         /// <summary>Constructs a SimRunner bound to baked MatchRules and an observed local player slot.</summary>
         public SimRunner(in MatchRules rules, byte observedPlayerSlot = SimConstants.OwnerA)
@@ -37,16 +42,17 @@ namespace Lanefront.Net
             _observedPlayerSlot = observedPlayerSlot;
         }
 
-        /// <summary>Starts or restarts a deterministic match with optional AI/command source.</summary>
-        public void StartMatch(uint seedA, uint seedB, bool skipCountdown, ICommandSource opponentSource = null)
+        /// <summary>Starts or restarts a deterministic match with optional AI/command source and packed 8-card deck masks.</summary>
+        public void StartMatch(uint seedA, uint seedB, bool skipCountdown, ICommandSource opponentSource = null, uint deckMaskA = 0u, uint deckMaskB = 0u)
         {
             _opponentSource = opponentSource;
             _accumulator = 0f;
             _ticksSinceSnapshot = 0;
             _ticksSincePlayerState = 0;
             _hasReportedPlayerState = false;
+            _hasReportedOppState = false;
 
-            World.StartMatch(seedA, seedB, skipCountdown);
+            World.StartMatch(seedA, seedB, skipCountdown, deckMaskA, deckMaskB);
             BroadcastCurrentState();
         }
 
@@ -60,6 +66,7 @@ namespace Lanefront.Net
         /// <summary>Enqueues an external player command for execution on the next fixed tick.</summary>
         public void EnqueueCommand(in PlayCardCommand cmd)
         {
+            CommandRecorded?.Invoke(cmd, World.Tick);
             World.Enqueue(in cmd);
         }
 
@@ -137,7 +144,9 @@ namespace Lanefront.Net
                 _opponentSource.CollectCommands(World, World.Tick, _sourceCommandsScratch);
                 for (int i = 0; i < _sourceCommandsScratch.Count; i++)
                 {
-                    World.Enqueue(_sourceCommandsScratch[i]);
+                    PlayCardCommand aiCmd = _sourceCommandsScratch[i];
+                    CommandRecorded?.Invoke(aiCmd, World.Tick);
+                    World.Enqueue(in aiCmd);
                 }
             }
 
@@ -211,6 +220,30 @@ namespace Lanefront.Net
             _lastNext = player.NextCardId;
 
             PlayerStateEmitted?.Invoke(PlayerSnapshotState.Capture(player, World.Rules.EnergyMax));
+
+            if (OpponentPlayerStateEmitted != null)
+            {
+                byte oppSlot = _observedPlayerSlot == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
+                PlayerData opp = World.GetPlayer(oppSlot);
+                bool oppHandChanged = !_hasReportedOppState ||
+                                      opp.Hand[0] != _lastOppH0 ||
+                                      opp.Hand[1] != _lastOppH1 ||
+                                      opp.Hand[2] != _lastOppH2 ||
+                                      opp.Hand[3] != _lastOppH3 ||
+                                      opp.NextCardId != _lastOppNext;
+                bool oppEnergyFloorChanged = !_hasReportedOppState || (int)opp.Energy != (int)_lastOppReportedEnergy;
+                if (force || oppHandChanged || oppEnergyFloorChanged)
+                {
+                    _hasReportedOppState = true;
+                    _lastOppReportedEnergy = opp.Energy;
+                    _lastOppH0 = opp.Hand[0];
+                    _lastOppH1 = opp.Hand[1];
+                    _lastOppH2 = opp.Hand[2];
+                    _lastOppH3 = opp.Hand[3];
+                    _lastOppNext = opp.NextCardId;
+                    OpponentPlayerStateEmitted.Invoke(PlayerSnapshotState.Capture(opp, World.Rules.EnergyMax));
+                }
+            }
         }
     }
 }

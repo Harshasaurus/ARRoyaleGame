@@ -4,6 +4,8 @@ namespace Lanefront.Sim
     public struct BaseData
     {
         public byte Owner;
+        public byte Lane;
+        public bool IsAwake;
         public float PosS;
         public float Hp;
         public float MaxHp;

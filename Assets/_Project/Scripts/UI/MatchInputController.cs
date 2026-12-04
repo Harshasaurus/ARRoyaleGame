@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Lanefront.Core;
 using Lanefront.Data;
@@ -5,13 +6,18 @@ using Lanefront.Presentation;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using TouchPhase = UnityEngine.InputSystem.TouchPhase;
 
 namespace Lanefront.UI
 {
-    /// <summary>Handles lane tap deployment, card drag ghost preview, outside-tap cancel, and tabletop orbit/zoom input.</summary>
+    /// <summary>Handles lane tap deployment, card drag ghost preview, outside-tap cancel, pinch zoom, and finger rotation.</summary>
     public sealed class MatchInputController : MonoBehaviour
     {
+        const float SingleDragThresholdPx = 16f;
+
         readonly List<RaycastResult> _uiRaycastHits = new List<RaycastResult>(8);
+        readonly Vector2[] _activeTouchPosScratch = new Vector2[2];
         PointerEventData _uiPointerData;
         Camera _camera;
         BattlefieldMapper _mapper;
@@ -21,6 +27,8 @@ namespace Lanefront.UI
         HudPresenter _presenter;
         MatchHudView _hudView;
         OrbitCameraController _orbitCamera;
+        Action<float> _rotateArenaYaw;
+        Action<float> _pinchScaleDelta;
         IArSurfacePlacer _surfacePlacer;
         bool _awaitingArAnchor;
 
@@ -31,6 +39,15 @@ namespace Lanefront.UI
         bool _orbitingCamera;
         Vector2 _lastOrbitScreenPos;
         bool _wasPressedLastFrame;
+        bool _singleTouchPressed;
+        bool _singleTouchStartedOverUi;
+        bool _singleTouchMoved;
+        Vector2 _singlePressStartPos;
+
+        bool _twoFingerGestureActive;
+        bool _multiTouchCooldown;
+        float _prevPinchDistance;
+        Vector2 _prevPinchVector;
 
         /// <summary>Wires scene input dependencies explicitly without FindObjectOfType.</summary>
         public void Initialize(
@@ -41,7 +58,9 @@ namespace Lanefront.UI
             MatchPresentationFeed feed,
             HudPresenter presenter,
             MatchHudView hudView,
-            OrbitCameraController orbitCamera = null)
+            OrbitCameraController orbitCamera = null,
+            Action<float> rotateArenaYaw = null,
+            Action<float> scaleArenaDelta = null)
         {
             _camera = matchCamera;
             _mapper = mapper;
@@ -51,6 +70,8 @@ namespace Lanefront.UI
             _presenter = presenter;
             _hudView = hudView;
             _orbitCamera = orbitCamera;
+            _rotateArenaYaw = rotateArenaYaw;
+            _pinchScaleDelta = scaleArenaDelta;
 
             if (_hudView != null)
             {
@@ -83,8 +104,119 @@ namespace Lanefront.UI
             }
 
             HandleMouseScrollZoom();
-            HandlePointerInteraction();
+            if (!HandleTouchPinchAndTwist())
+            {
+                HandlePointerInteraction();
+            }
             UpdateHighlightsAndGhost();
+        }
+
+        /// <summary>Applies pinch zoom delta across both Flat 3D OrbitCamera and AR Battlefield scale cleanly.</summary>
+        public void ApplyPinchZoomGesture(float normalizedPinchDelta)
+        {
+            if (Mathf.Abs(normalizedPinchDelta) < 1e-5f)
+            {
+                return;
+            }
+
+            if (_orbitCamera != null)
+            {
+                _orbitCamera.ZoomBy(normalizedPinchDelta * 5.0f);
+            }
+            else
+            {
+                _pinchScaleDelta?.Invoke(normalizedPinchDelta * 0.06f);
+            }
+        }
+
+        /// <summary>Applies finger rotation delta across both Flat 3D OrbitCamera and AR anchored board cleanly.</summary>
+        public void ApplyRotateYawGesture(float deltaYawDegrees, float deltaPitchDegrees = 0f)
+        {
+            if (_orbitCamera != null)
+            {
+                _orbitCamera.OrbitBy(new Vector2(deltaYawDegrees / 0.22f, -deltaPitchDegrees / 0.18f));
+            }
+            else
+            {
+                _rotateArenaYaw?.Invoke(deltaYawDegrees);
+            }
+        }
+
+        bool HandleTouchPinchAndTwist()
+        {
+            Touchscreen ts = Touchscreen.current;
+            if (ts == null)
+            {
+                return false;
+            }
+
+            int activeCount = 0;
+            var touches = ts.touches;
+            for (int i = 0; i < touches.Count; i++)
+            {
+                TouchControl tc = touches[i];
+                TouchPhase phase = tc.phase.ReadValue();
+                if (phase == TouchPhase.Began || phase == TouchPhase.Moved || phase == TouchPhase.Stationary)
+                {
+                    if (activeCount < 2)
+                    {
+                        _activeTouchPosScratch[activeCount] = tc.position.ReadValue();
+                    }
+                    activeCount++;
+                }
+            }
+
+            if (activeCount == 0)
+            {
+                _twoFingerGestureActive = false;
+                _multiTouchCooldown = false;
+                return false;
+            }
+
+            if (activeCount >= 2 && !_draggingCard && !_awaitingArAnchor)
+            {
+                Vector2 p0 = _activeTouchPosScratch[0];
+                Vector2 p1 = _activeTouchPosScratch[1];
+                float curDist = Vector2.Distance(p0, p1);
+                Vector2 curVec = p1 - p0;
+
+                if (!_twoFingerGestureActive)
+                {
+                    if (!IsScreenPointOverUi(p0) && !IsScreenPointOverUi(p1))
+                    {
+                        _twoFingerGestureActive = true;
+                        _multiTouchCooldown = true;
+                        _singleTouchPressed = false;
+                        _orbitingCamera = false;
+                        _prevPinchDistance = curDist;
+                        _prevPinchVector = curVec;
+                    }
+                }
+                else
+                {
+                    float normBase = Mathf.Max(200f, Mathf.Min(Screen.width, Screen.height));
+                    float normPinchDelta = (curDist - _prevPinchDistance) / normBase;
+                    ApplyPinchZoomGesture(normPinchDelta);
+
+                    if (_prevPinchVector.sqrMagnitude > 16f && curVec.sqrMagnitude > 16f)
+                    {
+                        float twistDeg = Vector2.SignedAngle(_prevPinchVector, curVec);
+                        if (Mathf.Abs(twistDeg) > 0.05f && Mathf.Abs(twistDeg) < 35f)
+                        {
+                            ApplyRotateYawGesture(twistDeg);
+                        }
+                    }
+
+                    _prevPinchDistance = curDist;
+                    _prevPinchVector = curVec;
+                }
+
+                _wasPressedLastFrame = true;
+                return true;
+            }
+
+            _twoFingerGestureActive = false;
+            return false;
         }
 
         void HandleMouseScrollZoom()
@@ -133,15 +265,48 @@ namespace Lanefront.UI
             if (isPressed && !_wasPressedLastFrame)
             {
                 bool overUi = IsScreenPointOverUi(screenPos);
-                if (!overUi)
-                {
-                    if (_awaitingArAnchor)
-                    {
-                        _surfacePlacer?.TryPlaceAtScreenPoint(screenPos);
-                        _wasPressedLastFrame = isPressed;
-                        return;
-                    }
+                _singleTouchPressed = !overUi;
+                _singleTouchStartedOverUi = overUi;
+                _singleTouchMoved = false;
+                _singlePressStartPos = screenPos;
+                _lastOrbitScreenPos = screenPos;
+                _orbitingCamera = false;
 
+                if (!overUi && _awaitingArAnchor)
+                {
+                    _surfacePlacer?.TryPlaceAtScreenPoint(screenPos);
+                    _singleTouchPressed = false;
+                    _wasPressedLastFrame = isPressed;
+                    return;
+                }
+            }
+            else if (isPressed && _singleTouchPressed && !_draggingCard && !_awaitingArAnchor && !_multiTouchCooldown)
+            {
+                bool canRotate = _orbitCamera != null || _rotateArenaYaw != null;
+                if (canRotate && !_singleTouchMoved && Vector2.Distance(screenPos, _singlePressStartPos) > SingleDragThresholdPx)
+                {
+                    _singleTouchMoved = true;
+                    _orbitingCamera = true;
+                    _lastOrbitScreenPos = screenPos;
+                }
+                else if (_singleTouchMoved && canRotate)
+                {
+                    Vector2 delta = screenPos - _lastOrbitScreenPos;
+                    if (_orbitCamera != null)
+                    {
+                        _orbitCamera.OrbitBy(delta);
+                    }
+                    else
+                    {
+                        _rotateArenaYaw?.Invoke(delta.x * 0.28f);
+                    }
+                    _lastOrbitScreenPos = screenPos;
+                }
+            }
+            else if (!isPressed && _wasPressedLastFrame)
+            {
+                if (!_singleTouchStartedOverUi && !_singleTouchMoved && !_multiTouchCooldown && !_draggingCard && !_awaitingArAnchor)
+                {
                     if (screenPos.x > Screen.width * 0.88f && screenPos.y > Screen.height * 0.82f)
                     {
                         _hudView?.RegisterTripleTapCorner();
@@ -159,21 +324,16 @@ namespace Lanefront.UI
                             _presenter.SelectSlot(-1);
                         }
                     }
-                    else if (_orbitCamera != null)
-                    {
-                        _orbitingCamera = true;
-                        _lastOrbitScreenPos = screenPos;
-                    }
                 }
-            }
-            else if (isPressed && _orbitingCamera)
-            {
-                _orbitCamera?.OrbitBy(screenPos - _lastOrbitScreenPos);
-                _lastOrbitScreenPos = screenPos;
+
+                _singleTouchPressed = false;
+                _singleTouchMoved = false;
+                _orbitingCamera = false;
             }
             else if (!isPressed)
             {
                 _orbitingCamera = false;
+                _singleTouchPressed = false;
             }
 
             _wasPressedLastFrame = isPressed;
@@ -202,13 +362,26 @@ namespace Lanefront.UI
             }
 
             CardDefinition cardDef = _feed.GetCardDefinition(_feed.GetHandCardId(activeSlot));
-            bool inZone = simS >= _feed.DeployZoneMin - 0.02f && simS <= _feed.DeployZoneMax + 0.02f;
+            bool isSpell = _feed.IsSlotSpell(activeSlot);
+            float zoneMin;
+            float zoneMax;
+            if (isSpell)
+            {
+                zoneMin = 0f;
+                zoneMax = _feed.LaneLength;
+            }
+            else
+            {
+                _feed.GetDeployZoneBounds(lane, out zoneMin, out zoneMax);
+            }
+
+            bool inZone = simS >= zoneMin - 0.02f && simS <= zoneMax + 0.02f;
             bool affordable = cardDef == null || _feed.Energy + 1e-4f >= cardDef.Cost;
             bool valid = inZone && affordable &&
                          (_feed.Phase == PresentationPhase.Regulation || _feed.Phase == PresentationPhase.SuddenDeath);
 
             _boardView.SetDeployHighlight(true, lane, valid);
-            float previewS = Mathf.Clamp(simS, _feed.DeployZoneMin, _feed.DeployZoneMax);
+            float previewS = Mathf.Clamp(simS, zoneMin, zoneMax);
             int spawnCount = cardDef != null ? Mathf.Max(1, cardDef.SpawnCount) : 1;
             float spacing = cardDef != null ? cardDef.SpawnSpacing : 0f;
 

@@ -36,10 +36,22 @@ namespace Lanefront.Sim
             {
                 ref BaseData bd = ref world.Bases[b];
                 h = HashByte(h, bd.Owner);
+                h = HashByte(h, bd.IsAwake ? (byte)1 : (byte)0);
                 h = HashFloat(h, bd.PosS);
                 h = HashFloat(h, bd.Hp);
                 h = HashFloat(h, bd.TurretCooldown);
                 h = HashUShort(h, bd.TargetId);
+            }
+
+            for (int t = 0; t < world.SideTowers.Length; t++)
+            {
+                ref BaseData st = ref world.SideTowers[t];
+                h = HashByte(h, st.Owner);
+                h = HashByte(h, st.Lane);
+                h = HashFloat(h, st.PosS);
+                h = HashFloat(h, st.Hp);
+                h = HashFloat(h, st.TurretCooldown);
+                h = HashUShort(h, st.TargetId);
             }
 
             for (byte p = 0; p < SimConstants.PlayerCount; p++)

@@ -20,6 +20,8 @@ namespace Lanefront.Sim
         public readonly float[] DeployRemaining = new float[SimConstants.MaxUnits];
         public readonly float[] Cooldown = new float[SimConstants.MaxUnits];
         public readonly float[] HealCooldown = new float[SimConstants.MaxUnits];
+        public readonly float[] SlowRemaining = new float[SimConstants.MaxUnits];
+        public readonly float[] RageRemaining = new float[SimConstants.MaxUnits];
         public readonly ushort[] TargetId = new ushort[SimConstants.MaxUnits];
         public readonly ushort[] LastHitTargetId = new ushort[SimConstants.MaxUnits];
         public readonly float[] DamageDelta = new float[SimConstants.MaxUnits];
@@ -60,6 +62,8 @@ namespace Lanefront.Sim
                 DeployRemaining[i] = 0f;
                 Cooldown[i] = 0f;
                 HealCooldown[i] = 0f;
+                SlowRemaining[i] = 0f;
+                RageRemaining[i] = 0f;
                 TargetId[i] = SimConstants.NoTarget;
                 LastHitTargetId[i] = SimConstants.NoTarget;
                 DamageDelta[i] = 0f;
@@ -145,6 +149,8 @@ namespace Lanefront.Sim
             DeployRemaining[slot] = stats.DeploySeconds;
             Cooldown[slot] = 0f;
             HealCooldown[slot] = 0f;
+            SlowRemaining[slot] = 0f;
+            RageRemaining[slot] = 0f;
             TargetId[slot] = SimConstants.NoTarget;
             LastHitTargetId[slot] = SimConstants.NoTarget;
             DamageDelta[slot] = 0f;

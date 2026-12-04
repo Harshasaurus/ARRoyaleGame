@@ -18,6 +18,7 @@ namespace Lanefront.Sim
         public readonly int LaneCount;
         public readonly float LaneLength;
         public readonly float LaneSpacing;
+        public float CenterLaneCoord => LaneCount > 1 ? (LaneCount - 1) * 0.5f : 0f;
         public readonly float DeployZoneMinA;
         public readonly float DeployZoneMaxA;
         public readonly float DeployZoneMinB;

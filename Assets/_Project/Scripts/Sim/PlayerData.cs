@@ -36,15 +36,42 @@ namespace Lanefront.Sim
             return _waitQueue[(_waitHead + offsetFromNext) % _waitQueue.Length];
         }
 
-        /// <summary>Resets player energy, rate-limit history, and shuffles the 8-card deck using the match seed.</summary>
-        public void Reset(in MatchRules rules, uint seed)
+        /// <summary>Packs 8 card IDs (each 0..15) into a compact 32-bit mask for deck sync.</summary>
+        public static uint PackDeckMask(byte[] cardIds)
+        {
+            if (cardIds == null || cardIds.Length < SimConstants.DeckSize)
+            {
+                return SimConstants.DefaultDeckMask;
+            }
+
+            uint mask = 0u;
+            for (int i = 0; i < SimConstants.DeckSize; i++)
+            {
+                mask |= (uint)(cardIds[i] & 0xF) << (i * 4);
+            }
+            return mask;
+        }
+
+        /// <summary>Resets player energy, rate-limit history, and shuffles the 8-card deck using the match seed and optional custom deck mask.</summary>
+        public void Reset(in MatchRules rules, uint seed, uint packedDeckMask = 0u)
         {
             Energy = rules.EnergyStart;
             ClearRateLimiter();
 
             int cardCount = rules.Cards != null ? rules.Cards.Length : 0;
+            bool useCustom = packedDeckMask != 0u && cardCount > 0;
             for (int i = 0; i < SimConstants.DeckSize; i++)
             {
+                if (useCustom)
+                {
+                    byte requestedId = (byte)((packedDeckMask >> (i * 4)) & 0xFu);
+                    if (rules.TryGetCard(requestedId, out _))
+                    {
+                        _shuffleScratch[i] = requestedId;
+                        continue;
+                    }
+                }
+
                 _shuffleScratch[i] = cardCount > 0 ? rules.Cards[i % cardCount].Id : (byte)0;
             }
 

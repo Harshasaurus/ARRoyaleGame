@@ -36,8 +36,8 @@ namespace Lanefront.Tests.EditMode
             // Footman (Ground-only) vs Skyraider (Air) in same lane within 0.5m -> ignored by Footman!
             int footman = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 0, 0, 6.0f);
             int skyraider = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 4, 0, 6.3f);
-            int mortar = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 6, 2, 5.0f);
-            int closeEnemy = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 0, 2, 6.0f); // dist 1.0 < Mortar MinRange 1.5
+            int mortar = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 6, 1, 5.0f);
+            int closeEnemy = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 0, 1, 6.0f); // dist 1.0 < Mortar MinRange 1.5
 
             world.Step();
             Assert.That(world.Units.TargetId[footman], Is.EqualTo(SimConstants.NoTarget));
@@ -45,7 +45,7 @@ namespace Lanefront.Tests.EditMode
             Assert.That(world.Units.TargetId[mortar], Is.EqualTo(SimConstants.NoTarget));
 
             // Place another enemy at s=8.0 (dist 3.0 within Mortar [1.5, 6.0]) -> Mortar targets it.
-            int midEnemy = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 0, 2, 8.0f);
+            int midEnemy = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 0, 1, 8.0f);
             SimTestHelper.StepTicks(world, 3);
             Assert.That(world.Units.TargetId[mortar], Is.EqualTo(world.Units.UnitId[midEnemy]));
             Assert.That(world.Units.TargetId[closeEnemy], Is.EqualTo(world.Units.UnitId[mortar]));
@@ -63,18 +63,20 @@ namespace Lanefront.Tests.EditMode
             int skyraider = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 4, 1, 5.0f);
             int enemyGround = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 3, 1, 7.0f, skipDeploy: false);
 
-            // Lane 2: Mender halts immediately when enemy enters 3.5m.
-            int mender = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 5, 2, 5.0f);
-            SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 0, 2, 8.0f, skipDeploy: false);
+            // Separate world for Mender halt check so 2-lane board stays clean
+            SimWorld menderWorld = SimTestHelper.CreateRegulationWorld();
+            int mender = SimTestHelper.SpawnDirectUnit(menderWorld, SimConstants.OwnerA, 5, 1, 5.0f);
+            SimTestHelper.SpawnDirectUnit(menderWorld, SimConstants.OwnerB, 0, 1, 8.0f, skipDeploy: false);
 
             SimTestHelper.StepSeconds(world, 2.0f);
+            SimTestHelper.StepSeconds(menderWorld, 2.0f);
 
             // Bulwark stays strictly ahead of Footman with >= 0.5 m spacing.
             float queueGap = world.Units.PosS[bulwark] - world.Units.PosS[footman];
             Assert.That(queueGap, Is.GreaterThanOrEqualTo(0.499f));
 
             // Mender halted cleanly inside 3.5m range.
-            Assert.That(world.Units.PosS[mender], Is.EqualTo(5.0f).Within(1e-4f));
+            Assert.That(menderWorld.Units.PosS[mender], Is.EqualTo(5.0f).Within(1e-4f));
 
             // Keep skyraider moving out of range of enemyGround or let enemyGround not block flight:
             Assert.IsTrue(world.Units.Alive[enemyGround]);

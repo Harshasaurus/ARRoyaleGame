@@ -12,6 +12,7 @@ namespace Lanefront.Core
         float MusicVolume { get; set; }
         float SfxVolume { get; set; }
         int AiDifficultyIndex { get; set; }
+        uint DeckMask { get; set; }
 
         /// <summary>Persists changed settings immediately to storage.</summary>
         void Save();

@@ -32,6 +32,7 @@ namespace Lanefront.App.Editor
             public Sprite ArenaDiorama;
             public Sprite IconShield;
             public Sprite IconSwords;
+            public Sprite IconArDuel;
             public Sprite IconCards;
             public Sprite IconDoc;
             public Sprite IconTutorial;
@@ -83,21 +84,22 @@ namespace Lanefront.App.Editor
                     Color.white, new Color(0.92f, 0.92f, 0.92f, 1f), new Color(0.74f, 0.74f, 0.74f, 1f), new Color(0f, 0f, 0f, 0.22f), Color.white, 0.55f, bottomLipHeight: 0f, Color.white, borderPx: 2.0f),
                 ElixirOrb = WriteAndImportElixirOrb($"{UiArtDir}/UiElixirOrb.png"),
                 ArenaDiorama = WriteAndImportArenaDiorama($"{UiArtDir}/UiArenaDiorama.png"),
-                IconShield = WriteAndImportVectorIcon($"{UiArtDir}/UiIconShield.png", 0),
-                IconSwords = WriteAndImportVectorIcon($"{UiArtDir}/UiIconSwords.png", 1),
-                IconCards = WriteAndImportVectorIcon($"{UiArtDir}/UiIconCards.png", 2),
-                IconDoc = WriteAndImportVectorIcon($"{UiArtDir}/UiIconDoc.png", 3),
-                IconTutorial = WriteAndImportVectorIcon($"{UiArtDir}/UiIconTutorial.png", 4),
-                IconGear = WriteAndImportVectorIcon($"{UiArtDir}/UiIconGear.png", 5),
-                IconParty = WriteAndImportVectorIcon($"{UiArtDir}/UiIconParty.png", 6),
-                IconMenu = WriteAndImportVectorIcon($"{UiArtDir}/UiIconMenu.png", 7),
+                IconShield = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconCrest.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconShield.png", 0)),
+                IconSwords = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconSwords.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconSwords.png", 1)),
+                IconArDuel = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconArDuel.png", null),
+                IconCards = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconCards.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconCards.png", 2)),
+                IconDoc = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconBattleMat.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconDoc.png", 3)),
+                IconTutorial = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconTutorial.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconTutorial.png", 4)),
+                IconGear = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconSettings.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconGear.png", 5)),
+                IconParty = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconMultiplayer.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconParty.png", 6)),
+                IconMenu = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconSettings.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconMenu.png", 7)),
                 IconTorch = WriteAndImportVectorIcon($"{UiArtDir}/UiIconTorch.png", 8),
-                CardIcons = new Sprite[8],
+                CardIcons = new Sprite[12],
                 DisplayFontMat = CreateOrUpdateFontMaterial($"{UiArtDir}/ClashFontDisplay.mat", font, faceDilate: 0.22f, outlineWidth: 0.25f, underlayY: -0.60f),
                 MediumFontMat = CreateOrUpdateFontMaterial($"{UiArtDir}/ClashFontMedium.mat", font, faceDilate: 0.16f, outlineWidth: 0.21f, underlayY: -0.45f)
             };
 
-            for (byte i = 0; i < 8; i++)
+            for (byte i = 0; i < 12; i++)
             {
                 pack.CardIcons[i] = WriteAndImportCardIcon($"{UiArtDir}/CardIcon_{i}.png", i);
             }
@@ -560,10 +562,10 @@ namespace Lanefront.App.Editor
                         int ty = Mathf.FloorToInt(y / 24f);
                         c = ((tx + ty) & 1) == 0 ? grassLight : grassDark;
 
-                        for (int lane = -1; lane <= 1; lane++)
+                        for (int side = -1; side <= 1; side += 2)
                         {
-                            float lx = lane * 194f;
-                            float dLane = SdRoundedBox(dx - lx, dy, 42f, 138f, 8f);
+                            float lx = side * 145f;
+                            float dLane = SdRoundedBox(dx - lx, dy, 46f, 138f, 8f);
                             if (dLane < 0f)
                             {
                                 c = dLane > -3.5f ? stoneEdge : stoneLane;
@@ -575,10 +577,10 @@ namespace Lanefront.App.Editor
                             c = dy > 16f ? riverHighlight : riverMain;
                         }
 
-                        for (int lane = -1; lane <= 1; lane++)
+                        for (int side = -1; side <= 1; side += 2)
                         {
-                            float lx = lane * 194f;
-                            float dBridge = SdRoundedBox(dx - lx, dy, 50f, 32f, 7f);
+                            float lx = side * 145f;
+                            float dBridge = SdRoundedBox(dx - lx, dy, 54f, 32f, 7f);
                             if (dBridge < 0f)
                             {
                                 if (dBridge > -4f)
@@ -608,14 +610,26 @@ namespace Lanefront.App.Editor
 
         static Sprite WriteAndImportCardIcon(string assetPath, byte id)
         {
+            GetUnitPalette(id, out Color bgTop, out Color bgBot, out Color fgMain, out Color fgTrim);
+            Color ink = Hex("#121A2A");
+
+            if (UnitCardIconRenderer.TryRenderModelIcon(assetPath, id, bgTop, bgBot, ink))
+            {
+                AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+                return ConfigureSpriteImport(assetPath, Vector4.zero);
+            }
+
+            if (File.Exists(Path.GetFullPath(assetPath)))
+            {
+                return ConfigureSpriteImport(assetPath, Vector4.zero);
+            }
+
             const int size = 128;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             var pixels = new Color32[size * size];
 
-            GetUnitPalette(id, out Color bgTop, out Color bgBot, out Color fgMain, out Color fgTrim);
             float cx = (size - 1) * 0.5f;
             float cy = (size - 1) * 0.5f;
-            Color ink = Hex("#121A2A");
 
             for (int y = 0; y < size; y++)
             {
@@ -722,7 +736,7 @@ namespace Lanefront.App.Editor
                     isTrim = spark < Mathf.Min(barrel, wheel);
                     return Mathf.Min(spark, Mathf.Min(barrel, wheel));
                 }
-                default:
+                case 7:
                 {
                     float crownBase = SdRoundedBox(dx, dy + 14f, 28f, 10f, 4f);
                     float p1 = SdSegment(dx, dy, -22f, -6f, -26f, 20f) - 5.5f;
@@ -730,6 +744,35 @@ namespace Lanefront.App.Editor
                     float p3 = SdSegment(dx, dy, 22f, -6f, 26f, 20f) - 5.5f;
                     isTrim = p2 < crownBase;
                     return Mathf.Min(crownBase, Mathf.Min(p1, Mathf.Min(p2, p3)));
+                }
+                case 8: // Fireball
+                {
+                    float orb = new Vector2(dx + 4f, dy + 4f).magnitude - 22f;
+                    float tail = SdSegment(dx, dy, -10f, -10f, 26f, 26f) - 10f;
+                    isTrim = tail < orb;
+                    return Mathf.Min(orb, tail);
+                }
+                case 9: // Frost
+                {
+                    float c1 = SdSegment(dx, dy, 0f, -26f, 0f, 26f) - 5f;
+                    float c2 = SdSegment(dx, dy, -22f, -12f, 22f, 12f) - 4.5f;
+                    float c3 = SdSegment(dx, dy, -22f, 12f, 22f, -12f) - 4.5f;
+                    isTrim = c2 < c1;
+                    return Mathf.Min(c1, Mathf.Min(c2, c3));
+                }
+                case 10: // Rage
+                {
+                    float flask = new Vector2(dx, dy + 6f).magnitude - 22f;
+                    float neck = SdRoundedBox(dx, dy - 20f, 9f, 12f, 3f);
+                    isTrim = neck < flask;
+                    return Mathf.Min(flask, neck);
+                }
+                default: // Lancer (11)
+                {
+                    float lance = SdSegment(dx, dy, -24f, -24f, 28f, 28f) - 4.5f;
+                    float shield = SdRoundedBox(dx + 8f, dy - 4f, 14f, 18f, 6f);
+                    isTrim = lance < shield;
+                    return Mathf.Min(lance, shield);
                 }
             }
         }
@@ -745,8 +788,27 @@ namespace Lanefront.App.Editor
                 case 4: bgTop = Hex("#FBBF24"); bgBot = Hex("#B45309"); fgMain = Hex("#FFF7ED"); fgTrim = Hex("#38BDF8"); break;
                 case 5: bgTop = Hex("#2DD4BF"); bgBot = Hex("#0F766E"); fgMain = Hex("#FFFFFF"); fgTrim = Hex("#FDE047"); break;
                 case 6: bgTop = Hex("#78716C"); bgBot = Hex("#292524"); fgMain = Hex("#E7E5E4"); fgTrim = Hex("#FB923C"); break;
-                default: bgTop = Hex("#F87171"); bgBot = Hex("#991B1B"); fgMain = Hex("#FFD22B"); fgTrim = Color.white; break;
+                case 7: bgTop = Hex("#F87171"); bgBot = Hex("#991B1B"); fgMain = Hex("#FFD22B"); fgTrim = Color.white; break;
+                case 8: bgTop = Hex("#FF7A2F"); bgBot = Hex("#9A1B0C"); fgMain = Hex("#FFE066"); fgTrim = Color.white; break;
+                case 9: bgTop = Hex("#38BDF8"); bgBot = Hex("#0369A1"); fgMain = Hex("#E0F7FF"); fgTrim = Color.white; break;
+                case 10: bgTop = Hex("#E879F9"); bgBot = Hex("#701A75"); fgMain = Hex("#FAE8FF"); fgTrim = Hex("#FFD22B"); break;
+                default: bgTop = Hex("#FCD34D"); bgBot = Hex("#B45309"); fgMain = Hex("#FFFBEB"); fgTrim = Hex("#38BDF8"); break;
             }
+        }
+
+        static Sprite LoadMenuIconOrFallback(string assetPath, Sprite fallback)
+        {
+            if (File.Exists(Path.GetFullPath(assetPath)))
+            {
+                AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.ForceUpdate);
+                Sprite loaded = ConfigureSpriteImport(assetPath, Vector4.zero);
+                if (loaded != null)
+                {
+                    return loaded;
+                }
+            }
+
+            return fallback;
         }
 
         static Sprite ConfigureSpriteImport(string assetPath, Vector4 border)

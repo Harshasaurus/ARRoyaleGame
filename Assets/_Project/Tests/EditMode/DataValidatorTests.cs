@@ -22,8 +22,8 @@ namespace Lanefront.Tests.EditMode
             Assert.IsTrue(valid, "Validation errors: " + string.Join("; ", errors));
 
             MatchRules rules = MatchConfigBaker.Bake(config);
-            Assert.That(rules.Cards.Length, Is.EqualTo(8));
-            Assert.That(rules.Units.Length, Is.EqualTo(8));
+            Assert.That(rules.Cards.Length, Is.EqualTo(12));
+            Assert.That(rules.Units.Length, Is.EqualTo(9));
             Assert.That(rules.RulesHash, Is.Not.EqualTo(0u));
         }
 

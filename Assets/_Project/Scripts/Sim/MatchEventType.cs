@@ -13,6 +13,8 @@ namespace Lanefront.Sim
         UnitDied = 7,
         PhaseChanged = 8,
         SurgeStarted = 9,
-        MatchEnded = 10
+        MatchEnded = 10,
+        SpellCast = 11,
+        KingWokeUp = 12
     }
 }

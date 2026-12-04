@@ -103,7 +103,7 @@ namespace Lanefront.Tests.EditMode
             // Burst 6 Footman/Archer/etc. commands across same tick -> 6th rejected RateLimited.
             for (int i = 0; i < 6; i++)
             {
-                world.Enqueue(new PlayCardCommand(SimConstants.OwnerA, 0, (byte)(i % 3), 3.0f));
+                world.Enqueue(new PlayCardCommand(SimConstants.OwnerA, 0, (byte)(i % 2), 3.0f));
             }
 
             world.Step(sink);
@@ -143,16 +143,16 @@ namespace Lanefront.Tests.EditMode
             world.Step(sink);
             Assert.IsFalse(SimTestHelper.HasRejection(sink, CommandRejectReason.LaneCrowded));
 
-            // Fill remaining to hit 40 total units for player A.
+            // Fill remaining to hit 40 total units for player A across lanes 0 and 1.
             while (world.Units.CountForPlayer(SimConstants.OwnerA) < 40)
             {
-                byte lane = (byte)(world.Units.CountForPlayerInLane(SimConstants.OwnerA, 1) < 14 ? 1 : 2);
+                byte lane = (byte)(world.Units.CountForPlayerInLane(SimConstants.OwnerA, 1) < 14 ? 1 : 0);
                 SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 0, lane, 2.0f);
             }
 
             sink.Clear();
             playerA.Energy = 10f;
-            world.Enqueue(new PlayCardCommand(SimConstants.OwnerA, 0, 2, 3.0f));
+            world.Enqueue(new PlayCardCommand(SimConstants.OwnerA, 0, 1, 3.0f));
             world.Step(sink);
             Assert.IsTrue(SimTestHelper.HasRejection(sink, CommandRejectReason.UnitCap));
         }

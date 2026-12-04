@@ -122,9 +122,9 @@ namespace Lanefront.Data
 
         static void ValidateDeckAndUnits(MatchConfig config, List<string> errors)
         {
-            if (config.Cards == null || config.Cards.Length != SimConstants.DeckSize)
+            if (config.Cards == null || config.Cards.Length < SimConstants.DeckSize || config.Cards.Length > 16)
             {
-                errors.Add($"MatchConfig must define exactly {SimConstants.DeckSize} cards.");
+                errors.Add($"MatchConfig must define between {SimConstants.DeckSize} and 16 cards.");
                 return;
             }
 
@@ -148,6 +148,15 @@ namespace Lanefront.Data
                 if (card.Cost == 0 || card.Cost > config.EnergyMax)
                 {
                     errors.Add($"Card '{card.name}' Cost ({card.Cost}) must be within [1, {config.EnergyMax}].");
+                }
+
+                if (card.Kind != CardKind.Unit)
+                {
+                    if (card.SpellRadius <= 0f)
+                    {
+                        errors.Add($"Spell card '{card.name}' SpellRadius must be > 0.");
+                    }
+                    continue;
                 }
 
                 if (card.SpawnCount == 0)

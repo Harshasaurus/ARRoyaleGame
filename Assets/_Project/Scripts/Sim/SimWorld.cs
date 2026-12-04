@@ -3,12 +3,27 @@ using Lanefront.Sim.Systems;
 
 namespace Lanefront.Sim
 {
+    /// <summary>Active temporary spell zone (Frost slow or Rage boost) on the tabletop.</summary>
+    public struct SpellZoneData
+    {
+        public bool Active;
+        public byte Owner;
+        public CardKind Kind;
+        public byte Lane;
+        public float PosS;
+        public float Radius;
+        public float Power;
+        public float RemainingSeconds;
+    }
+
     /// <summary>Pure deterministic fixed-step simulation world driving all 9 gameplay systems at 20 Hz.</summary>
     public sealed class SimWorld
     {
         public readonly MatchRules Rules;
         public readonly UnitStore Units;
         public readonly BaseData[] Bases;
+        public readonly BaseData[] SideTowers;
+        public readonly SpellZoneData[] SpellZones;
 
         readonly PlayerData[] _players;
         readonly PlayCardCommand[][] _pendingCommands;
@@ -35,6 +50,8 @@ namespace Lanefront.Sim
             Rules = rules;
             Units = new UnitStore();
             Bases = new BaseData[SimConstants.PlayerCount];
+            SideTowers = new BaseData[SimConstants.PlayerCount * 2];
+            SpellZones = new SpellZoneData[SimConstants.MaxSpellZones];
             _players = new[]
             {
                 new PlayerData(SimConstants.OwnerA, rules.CommandRateLimitPerSecond),
@@ -66,17 +83,24 @@ namespace Lanefront.Sim
         }
 
         /// <summary>Resets all world state and starts a new deterministic match from seeded decks.</summary>
-        public void StartMatch(uint seedA, uint seedB, bool skipCountdown = false)
+        public void StartMatch(uint seedA, uint seedB, bool skipCountdown = false, uint deckMaskA = 0u, uint deckMaskB = 0u)
         {
             Units.Reset();
-            _players[SimConstants.OwnerA].Reset(in Rules, seedA);
-            _players[SimConstants.OwnerB].Reset(in Rules, seedB);
+            _players[SimConstants.OwnerA].Reset(in Rules, seedA, deckMaskA);
+            _players[SimConstants.OwnerB].Reset(in Rules, seedB, deckMaskB);
             ClearPendingCommands(SimConstants.OwnerA);
             ClearPendingCommands(SimConstants.OwnerB);
+
+            for (int z = 0; z < SpellZones.Length; z++)
+            {
+                SpellZones[z] = default;
+            }
 
             Bases[SimConstants.OwnerA] = new BaseData
             {
                 Owner = SimConstants.OwnerA,
+                Lane = SimConstants.KingLaneSentinel,
+                IsAwake = false,
                 PosS = 0f,
                 Hp = Rules.BaseHp,
                 MaxHp = Rules.BaseHp,
@@ -88,6 +112,8 @@ namespace Lanefront.Sim
             Bases[SimConstants.OwnerB] = new BaseData
             {
                 Owner = SimConstants.OwnerB,
+                Lane = SimConstants.KingLaneSentinel,
+                IsAwake = false,
                 PosS = Rules.LaneLength,
                 Hp = Rules.BaseHp,
                 MaxHp = Rules.BaseHp,
@@ -95,6 +121,14 @@ namespace Lanefront.Sim
                 TargetId = SimConstants.NoTarget,
                 DamageDelta = 0f
             };
+
+            float sideHp = Rules.BaseHp * SimConstants.SideTowerHpRatio;
+            float sideOffset = MathF.Min(SimConstants.SideTowerOffsetS, Rules.LaneLength * 0.25f);
+            byte rightLane = (byte)Math.Max(1, Rules.LaneCount - 1);
+            InitSideTower(0, SimConstants.OwnerA, 0, sideOffset, sideHp);
+            InitSideTower(1, SimConstants.OwnerA, rightLane, sideOffset, sideHp);
+            InitSideTower(2, SimConstants.OwnerB, 0, Rules.LaneLength - sideOffset, sideHp);
+            InitSideTower(3, SimConstants.OwnerB, rightLane, Rules.LaneLength - sideOffset, sideHp);
 
             Tick = 0;
             _combatTicks = 0;
@@ -118,6 +152,111 @@ namespace Lanefront.Sim
             }
 
             _phaseBeforePause = Phase;
+        }
+
+        /// <summary>Returns index in SideTowers for a player's Left (lane 0) or Right (last lane) tower, or -1 if none.</summary>
+        public int GetSideTowerIndex(byte owner, byte lane)
+        {
+            byte rightLane = (byte)Math.Max(1, Rules.LaneCount - 1);
+            if (owner >= SimConstants.PlayerCount || (lane != 0 && lane != rightLane))
+            {
+                return -1;
+            }
+
+            return owner * 2 + (lane == rightLane ? 1 : 0);
+        }
+
+        /// <summary>Resolves the active enemy structure targeted by an attacker pushing along the specified lane.</summary>
+        public bool TryGetActiveLaneTarget(byte attackerOwner, byte lane, out float targetPosS, out float targetRadius, out int sideTowerIdx)
+        {
+            byte enemyOwner = attackerOwner == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
+            sideTowerIdx = GetSideTowerIndex(enemyOwner, lane);
+            if (sideTowerIdx >= 0 && SideTowers[sideTowerIdx].Hp > 0f)
+            {
+                targetPosS = SideTowers[sideTowerIdx].PosS;
+                targetRadius = Rules.BaseRadius * SimConstants.SideTowerRadiusScale;
+                return true;
+            }
+
+            sideTowerIdx = -1;
+            targetPosS = Bases[enemyOwner].PosS;
+            targetRadius = Rules.BaseRadius;
+            return true;
+        }
+
+        /// <summary>Computes intact tower count (up to 3) and combined remaining tower HP for tiebreaking.</summary>
+        public void GetTowerStandingsScore(byte owner, out int intactTowers, out float totalHp)
+        {
+            intactTowers = Bases[owner].Hp > 0f ? 1 : 0;
+            totalHp = Bases[owner].Hp;
+
+            int baseIdx = owner * 2;
+            for (int k = 0; k < 2; k++)
+            {
+                float hp = SideTowers[baseIdx + k].Hp;
+                if (hp > 0f)
+                {
+                    intactTowers++;
+                }
+                totalHp += hp;
+            }
+        }
+
+        void InitSideTower(int idx, byte owner, byte lane, float posS, float maxHp)
+        {
+            SideTowers[idx] = new BaseData
+            {
+                Owner = owner,
+                Lane = lane,
+                IsAwake = true,
+                PosS = posS,
+                Hp = maxHp,
+                MaxHp = maxHp,
+                TurretCooldown = 0f,
+                TargetId = SimConstants.NoTarget,
+                DamageDelta = 0f
+            };
+        }
+
+        /// <summary>Resolves valid deploy zone [minS, maxS] for playerSlot in lane, expanding forward into open Side Pockets.</summary>
+        public void GetDeployZoneBounds(byte playerSlot, byte lane, out float minS, out float maxS)
+        {
+            if (playerSlot == SimConstants.OwnerA)
+            {
+                minS = Rules.DeployZoneMinA;
+                maxS = Rules.DeployZoneMaxA;
+                int enemySide = GetSideTowerIndex(SimConstants.OwnerB, lane);
+                if (enemySide >= 0 && SideTowers[enemySide].Hp <= 0f)
+                {
+                    maxS = MathF.Min(Rules.LaneLength - 2.0f, Rules.DeployZoneMaxA + SimConstants.PocketDeployExtensionS);
+                }
+            }
+            else
+            {
+                minS = Rules.DeployZoneMinB;
+                maxS = Rules.DeployZoneMaxB;
+                int enemySide = GetSideTowerIndex(SimConstants.OwnerA, lane);
+                if (enemySide >= 0 && SideTowers[enemySide].Hp <= 0f)
+                {
+                    minS = MathF.Max(2.0f, Rules.DeployZoneMinB - SimConstants.PocketDeployExtensionS);
+                }
+            }
+        }
+
+        /// <summary>Computes Clash-style 0..3 Crowns earned by attackerOwner (3 when King falls, else +1 per fallen Side Tower).</summary>
+        public int GetCrowns(byte attackerOwner)
+        {
+            byte defender = attackerOwner == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
+            if (Bases[defender].Hp <= 0f)
+            {
+                return 3;
+            }
+
+            int crowns = 0;
+            int baseIdx = defender * 2;
+            if (SideTowers[baseIdx].Hp <= 0f) crowns++;
+            if (SideTowers[baseIdx + 1].Hp <= 0f) crowns++;
+            return crowns;
         }
 
         /// <summary>Returns the mutable state holder for player slot 0 or 1.</summary>
@@ -312,10 +451,10 @@ namespace Lanefront.Sim
 
             if (ElapsedMatchSeconds >= Rules.RegulationSeconds - 1e-5f)
             {
-                float hpA = Bases[SimConstants.OwnerA].Hp;
-                float hpB = Bases[SimConstants.OwnerB].Hp;
+                GetTowerStandingsScore(SimConstants.OwnerA, out int towersA, out float hpA);
+                GetTowerStandingsScore(SimConstants.OwnerB, out int towersB, out float hpB);
 
-                if (MathF.Abs(hpA - hpB) <= 1e-4f)
+                if (towersA == towersB && MathF.Abs(hpA - hpB) <= 1e-4f)
                 {
                     Phase = MatchPhase.SuddenDeath;
                     SurgeActive = true;
@@ -335,7 +474,9 @@ namespace Lanefront.Sim
                 }
                 else
                 {
-                    byte winner = hpA > hpB ? SimConstants.OwnerA : SimConstants.OwnerB;
+                    byte winner = towersA != towersB
+                        ? (towersA > towersB ? SimConstants.OwnerA : SimConstants.OwnerB)
+                        : (hpA > hpB ? SimConstants.OwnerA : SimConstants.OwnerB);
                     EndMatch(winner, MatchEndReason.TimeExpired, events);
                 }
             }

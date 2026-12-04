@@ -16,8 +16,12 @@ MonoBehaviour:
   DisplayName: Skyraider
   ShortRoleDescription: Flying striker
   Cost: 4
+  Kind: 0
   Unit: {fileID: 11400000, guid: 47bb76357c5b9e9459b98655a6f0b83c, type: 2}
   SpawnCount: 1
   SpawnSpacing: 0
+  SpellRadius: 2.6
+  SpellPower: 240
+  SpellDuration: 4
   Icon: {fileID: 21300000, guid: 2bc69a6986af6e84580fb37758333811, type: 3}
   AccentColor: {r: 0.58, g: 0.42, b: 0.96, a: 1}

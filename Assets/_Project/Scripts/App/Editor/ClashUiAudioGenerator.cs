@@ -239,7 +239,7 @@ namespace Lanefront.App.Editor
             });
         }
 
-        static AudioClip SynthesizeWav(string assetPath, float durationSec, Func<float, float, float> evaluator)
+        internal static AudioClip SynthesizeWav(string assetPath, float durationSec, Func<float, float, float> evaluator, bool streamingMusic = false)
         {
             int sampleCount = Mathf.Max(256, Mathf.CeilToInt(durationSec * SampleRate));
             float[] buffer = new float[sampleCount];
@@ -261,10 +261,11 @@ namespace Lanefront.App.Editor
             if (importer != null)
             {
                 importer.forceToMono = true;
-                importer.loadInBackground = false;
+                importer.loadInBackground = streamingMusic;
                 var settings = importer.defaultSampleSettings;
-                settings.loadType = AudioClipLoadType.DecompressOnLoad;
-                settings.compressionFormat = AudioCompressionFormat.PCM;
+                settings.loadType = streamingMusic ? AudioClipLoadType.CompressedInMemory : AudioClipLoadType.DecompressOnLoad;
+                settings.compressionFormat = streamingMusic ? AudioCompressionFormat.Vorbis : AudioCompressionFormat.PCM;
+                settings.quality = 0.72f;
                 settings.sampleRateSetting = AudioSampleRateSetting.PreserveSampleRate;
                 importer.defaultSampleSettings = settings;
                 importer.SaveAndReimport();
@@ -300,14 +301,14 @@ namespace Lanefront.App.Editor
             }
         }
 
-        static float SmoothAttack(float t, float attackSec)
+        internal static float SmoothAttack(float t, float attackSec)
         {
             if (attackSec <= 0f || t >= attackSec) return 1f;
             float u = Mathf.Clamp01(t / attackSec);
             return u * u * (3f - 2f * u);
         }
 
-        static float SoftEndFade(float t, float durationSec, float fadeSec)
+        internal static float SoftEndFade(float t, float durationSec, float fadeSec)
         {
             float rem = durationSec - t;
             if (rem >= fadeSec) return 1f;
@@ -316,13 +317,13 @@ namespace Lanefront.App.Editor
             return u * u * (3f - 2f * u);
         }
 
-        static float GlidePhase(float t, float startHz, float endHz, float rate)
+        internal static float GlidePhase(float t, float startHz, float endHz, float rate)
         {
             float expTerm = (1f - Mathf.Exp(-rate * t)) / Mathf.Max(0.1f, rate);
             return 2f * Mathf.PI * (endHz * t + (startHz - endHz) * expTerm);
         }
 
-        static float WhiteNoise(uint seed, float t)
+        internal static float WhiteNoise(uint seed, float t)
         {
             uint n = seed ^ (uint)(t * SampleRate) * 747796405u + 2891336453u;
             n = ((n >> ((int)((n >> 28) & 15) + 4)) ^ n) * 277803737u;
@@ -330,7 +331,7 @@ namespace Lanefront.App.Editor
             return ((n & 0xFFFFu) / 32768f) - 1f;
         }
 
-        static float FilteredNoise(float t, float decaySec, uint seed)
+        internal static float FilteredNoise(float t, float decaySec, uint seed)
         {
             float sum = 0f;
             for (int k = 0; k < 4; k++)

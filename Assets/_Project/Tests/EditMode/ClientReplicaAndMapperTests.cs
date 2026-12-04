@@ -24,15 +24,15 @@ namespace Lanefront.Tests.EditMode
                 var mapper = new BattlefieldMapper(root.transform, in rules, renderScale: 0.05f);
                 mapper.ApplyOriginPose(new Pose(new Vector3(1.25f, 0.75f, -0.4f), Quaternion.Euler(0f, 35f, 0f)));
 
-                Assert.AreEqual(Vector3.zero, mapper.SimToLocal(1, 8.0f));
-                Assert.AreEqual(new Vector3(-3.0f, 0f, -8.0f), mapper.SimToLocal(0, 0f));
-                Assert.AreEqual(new Vector3(3.0f, 0f, 8.0f), mapper.SimToLocal(2, 16.0f));
+                Assert.AreEqual(Vector3.zero, mapper.SimToLocalKing(8.0f));
+                Assert.AreEqual(new Vector3(-2.5f, 0f, -8.0f), mapper.SimToLocal(0, 0f));
+                Assert.AreEqual(new Vector3(2.5f, 0f, 8.0f), mapper.SimToLocal(1, 16.0f));
 
-                float worldLength = Vector3.Distance(mapper.SimToWorld(1, 0f), mapper.SimToWorld(1, 16.0f));
+                float worldLength = Vector3.Distance(mapper.SimToWorld(0, 0f), mapper.SimToWorld(0, 16.0f));
                 Assert.AreEqual(0.80f, worldLength, 1e-4f, "16.0 sim m at 0.05 scale must equal 0.80 m.");
 
-                int[] sampleLanes = { 0, 1, 2 };
-                float[] sampleS = { 2.25f, 8.0f, 13.4f };
+                int[] sampleLanes = { 0, 1 };
+                float[] sampleS = { 2.25f, 13.4f };
                 for (int i = 0; i < sampleLanes.Length; i++)
                 {
                     Vector3 world = mapper.SimToWorld(sampleLanes[i], sampleS[i]);
@@ -248,9 +248,9 @@ namespace Lanefront.Tests.EditMode
                 Assert.AreEqual(PresentationRejectReason.NotEnoughEnergy, rejects[rejects.Count - 1].reason);
 
                 // Valid deploy emits PlayCard
-                Assert.IsTrue(presenter.TryDeployAt(0, 2, 4.5f, insideArenaBounds: true));
+                Assert.IsTrue(presenter.TryDeployAt(0, 1, 4.5f, insideArenaBounds: true));
                 Assert.AreEqual(0, sentSlot);
-                Assert.AreEqual(2, sentLane);
+                Assert.AreEqual(1, sentLane);
                 Assert.AreEqual(4.5f, sentS, 1e-4f);
 
                 // Pause & Resume callbacks

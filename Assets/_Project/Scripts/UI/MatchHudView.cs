@@ -16,7 +16,12 @@ namespace Lanefront.UI
         [SerializeField] Button _pauseButton;
         [SerializeField] Image _enemyBaseFill;
         [SerializeField] TMP_Text _enemyBaseHpLabel;
+        [SerializeField] Image _enemyLeftTowerFill;
+        [SerializeField] TMP_Text _enemyLeftTowerLabel;
+        [SerializeField] Image _enemyRightTowerFill;
+        [SerializeField] TMP_Text _enemyRightTowerLabel;
         [SerializeField] TMP_Text _timerLabel;
+        [SerializeField] TMP_Text _crownsLabel;
         [SerializeField] GameObject _surgeBadge;
         [SerializeField] Button _helpButton;
         [SerializeField] Button _debugToggleButton;
@@ -28,6 +33,10 @@ namespace Lanefront.UI
         [SerializeField] RectTransform _energySectionRect;
         [SerializeField] Image _ownBaseFill;
         [SerializeField] TMP_Text _ownBaseHpLabel;
+        [SerializeField] Image _ownLeftTowerFill;
+        [SerializeField] TMP_Text _ownLeftTowerLabel;
+        [SerializeField] Image _ownRightTowerFill;
+        [SerializeField] TMP_Text _ownRightTowerLabel;
         [SerializeField] Image[] _energySegments = new Image[10];
         [SerializeField] TMP_Text _energyNumberLabel;
         [SerializeField] CardSlotView[] _cardSlots = new CardSlotView[4];
@@ -55,7 +64,21 @@ namespace Lanefront.UI
         [SerializeField] TMP_Text _resultSubtitleLabel;
         [SerializeField] TMP_Text _resultStatsLabel;
         [SerializeField] Button _rematchButton;
+        [SerializeField] TMP_Text _rematchButtonLabel;
+        [SerializeField] Button _watchReplayButton;
         [SerializeField] Button _resultMenuButton;
+        [SerializeField] Button _emoteToggleButton;
+        [SerializeField] GameObject _emoteMenuPanel;
+        [SerializeField] Button[] _emoteOptionButtons;
+        [SerializeField] GameObject _emotePopupBanner;
+        [SerializeField] TMP_Text _emotePopupLabel;
+        [SerializeField] GameObject _rematchOfferOverlay;
+        [SerializeField] TMP_Text _rematchOfferLabel;
+        [SerializeField] Button _rematchAcceptButton;
+        [SerializeField] Button _rematchDeclineButton;
+        [SerializeField] GameObject _rematchNoticeOverlay;
+        [SerializeField] TMP_Text _rematchNoticeLabel;
+        [SerializeField] Button _rematchNoticeOkButton;
 
         [Header("Debug Overlay")]
         [SerializeField] GameObject _debugPanel;
@@ -77,6 +100,10 @@ namespace Lanefront.UI
         [SerializeField] Button _scaleDownButton;
         [SerializeField] Button _scaleUpButton;
         [SerializeField] TMP_Text _scaleValueLabel;
+        [SerializeField] GameObject _arGuideContainer;
+        [SerializeField] RectTransform _arGuideRect;
+        [SerializeField] RectTransform _arGuideArrow;
+        [SerializeField] TMP_Text _arGuideLabel;
 
         [Header("Audio")]
         [SerializeField] UiAudioPack _audioPack;
@@ -87,6 +114,8 @@ namespace Lanefront.UI
         ITorchController _torchController;
         IArSurfacePlacer _surfacePlacer;
         IArEnvironmentController _arEnvController;
+        Camera _arGuideCamera;
+        Transform _arGuideTarget;
         UiSfxPlayer _sfx;
         bool _isArMode;
 
@@ -97,6 +126,14 @@ namespace Lanefront.UI
         float _toastTimer;
         int _lastEnemyHp = -1;
         int _lastOwnHp = -1;
+        int _lastEnemyLeftHp = -1;
+        int _lastEnemyRightHp = -1;
+        int _lastOwnLeftHp = -1;
+        int _lastOwnRightHp = -1;
+        int _lastCrownsA = -1;
+        int _lastCrownsB = -1;
+        float _emotePopupTimer;
+        UnityEngine.Events.UnityAction[] _emoteOptionActions;
         int _lastSecDisplay = -1;
         bool _lastSuddenDeath;
         int _lastEnergyInt = -1;
@@ -105,9 +142,14 @@ namespace Lanefront.UI
         PresentationPhase _lastPhase = (PresentationPhase)255;
         float _debugSampleTimer;
         float _fpsSmoothed = 60f;
+        float _frameMsSmoothed = 16.67f;
         int _tripleTapCount;
         float _tripleTapTimer;
+        float _countdownPunchTimer;
+        float _energyPunchTimer;
+        float _resultPunchTimer;
         readonly char[] _debugBuffer = new char[256];
+        readonly char[] _guideBuffer = new char[48];
 
         public HudPresenter Presenter => _presenter;
         public bool IsResultVisible => _resultOverlay != null && _resultOverlay.activeSelf;
@@ -118,16 +160,27 @@ namespace Lanefront.UI
         public string ToastText => _toastLabel != null ? _toastLabel.text : string.Empty;
         public string TimerText => _timerLabel != null ? _timerLabel.text : string.Empty;
         public bool IsArScanVisible => _arScanOverlay != null && _arScanOverlay.activeSelf;
+        public bool IsArGuideVisible => _arGuideContainer != null && _arGuideContainer.activeSelf;
+        public string ArGuideText => _arGuideLabel != null ? _arGuideLabel.text : string.Empty;
         public string ArStatusText => _arScanStatusLabel != null ? _arScanStatusLabel.text : string.Empty;
         public bool IsFlashlightOn => _torchController != null && _torchController.IsTorchOn;
         public bool HasFlashlightButton => _flashlightButton != null && _flashlightButton.gameObject.activeSelf;
         public bool IsPlaceTableVisible => _arPlaceTableButton != null && _arPlaceTableButton.gameObject.activeSelf;
+        public bool IsRematchOfferVisible => _rematchOfferOverlay != null && _rematchOfferOverlay.activeSelf;
+        public bool IsRematchNoticeVisible => _rematchNoticeOverlay != null && _rematchNoticeOverlay.activeSelf;
+        public string RematchOfferText => _rematchOfferLabel != null ? _rematchOfferLabel.text : string.Empty;
+        public string RematchNoticeText => _rematchNoticeLabel != null ? _rematchNoticeLabel.text : string.Empty;
+        public string RematchButtonText => _rematchButtonLabel != null ? _rematchButtonLabel.text : string.Empty;
+        public bool IsRematchButtonInteractable => _rematchButton != null && _rematchButton.interactable;
         public event Action BackToMenuRequested;
         public event Action ResetCameraRequested;
         public event Action ReanchorRequested;
         public event Action<float> RenderScaleChanged;
         public event Action<int, Vector2> CardDragMoved;
         public event Action<int, Vector2> CardDragReleased;
+        public event Action<bool> RematchOfferResponded;
+        public event Action RematchNoticeDismissed;
+        public event Action WatchReplayRequested;
 
         /// <summary>Initializes serialized UI references built cleanly by scene setup tools.</summary>
         public void AssignGeneratedReferences(
@@ -203,9 +256,103 @@ namespace Lanefront.UI
             _resultSubtitleLabel = resultSubtitleLabel;
             _resultStatsLabel = resultStatsLabel;
             _rematchButton = rematchButton;
+            _rematchButtonLabel = rematchButton != null ? rematchButton.GetComponentInChildren<TMP_Text>() : null;
             _resultMenuButton = resultMenuButton;
             _debugPanel = debugPanel;
             _debugMetricsLabel = debugMetricsLabel;
+        }
+
+        /// <summary>Assigns optional left/right 1500 HP side-tower bar UI widgets cleanly.</summary>
+        public void AssignSideTowerHudReferences(
+            Image enemyLeftFill,
+            TMP_Text enemyLeftLabel,
+            Image enemyRightFill,
+            TMP_Text enemyRightLabel,
+            Image ownLeftFill,
+            TMP_Text ownLeftLabel,
+            Image ownRightFill,
+            TMP_Text ownRightLabel)
+        {
+            _enemyLeftTowerFill = enemyLeftFill;
+            _enemyLeftTowerLabel = enemyLeftLabel;
+            _enemyRightTowerFill = enemyRightFill;
+            _enemyRightTowerLabel = enemyRightLabel;
+            _ownLeftTowerFill = ownLeftFill;
+            _ownLeftTowerLabel = ownLeftLabel;
+            _ownRightTowerFill = ownRightFill;
+            _ownRightTowerLabel = ownRightLabel;
+        }
+
+        /// <summary>Assigns Crowns badge, Watch Replay result button, and Quick Emotes bar cleanly.</summary>
+        public void AssignM6FeatureReferences(
+            TMP_Text crownsLabel,
+            Button watchReplayButton,
+            Button emoteToggleButton,
+            GameObject emoteMenuPanel,
+            Button[] emoteOptionButtons,
+            GameObject emotePopupBanner,
+            TMP_Text emotePopupLabel)
+        {
+            _crownsLabel = crownsLabel;
+            _watchReplayButton = watchReplayButton;
+            _emoteToggleButton = emoteToggleButton;
+            _emoteMenuPanel = emoteMenuPanel;
+            _emoteOptionButtons = emoteOptionButtons;
+            _emotePopupBanner = emotePopupBanner;
+            _emotePopupLabel = emotePopupLabel;
+        }
+
+        /// <summary>Assigns multiplayer Rematch Offer (Accept/Decline) and Declined notice modal references cleanly.</summary>
+        public void AssignRematchModalReferences(
+            GameObject rematchOfferOverlay,
+            TMP_Text rematchOfferLabel,
+            Button rematchAcceptButton,
+            Button rematchDeclineButton,
+            GameObject rematchNoticeOverlay,
+            TMP_Text rematchNoticeLabel,
+            Button rematchNoticeOkButton)
+        {
+            _rematchOfferOverlay = rematchOfferOverlay;
+            _rematchOfferLabel = rematchOfferLabel;
+            _rematchAcceptButton = rematchAcceptButton;
+            _rematchDeclineButton = rematchDeclineButton;
+            _rematchNoticeOverlay = rematchNoticeOverlay;
+            _rematchNoticeLabel = rematchNoticeLabel;
+            _rematchNoticeOkButton = rematchNoticeOkButton;
+        }
+
+        /// <summary>Updates rematch waiting button, incoming Accept/Decline popup, and declined notice state.</summary>
+        public void SetRematchUiState(bool waitingForOpponent, bool showOffer, bool showNotice, string message, bool rematchAllowed = true)
+        {
+            if (_rematchButton != null)
+            {
+                _rematchButton.interactable = rematchAllowed && !waitingForOpponent;
+            }
+
+            if (_rematchButtonLabel != null)
+            {
+                _rematchButtonLabel.text = waitingForOpponent ? "WAITING..." : "REMATCH";
+            }
+
+            if (_rematchOfferOverlay != null)
+            {
+                _rematchOfferOverlay.SetActive(showOffer);
+            }
+
+            if (_rematchOfferLabel != null && showOffer && !string.IsNullOrEmpty(message))
+            {
+                _rematchOfferLabel.text = message;
+            }
+
+            if (_rematchNoticeOverlay != null)
+            {
+                _rematchNoticeOverlay.SetActive(showNotice);
+            }
+
+            if (_rematchNoticeLabel != null && showNotice && !string.IsNullOrEmpty(message))
+            {
+                _rematchNoticeLabel.text = message;
+            }
         }
 
         /// <summary>Registers TopEdgeBar container so AR scan overlay can toggle battle HUD bars cleanly.</summary>
@@ -230,7 +377,11 @@ namespace Lanefront.UI
             TMP_Text occlusionButtonLabel,
             Button scaleDownButton,
             Button scaleUpButton,
-            TMP_Text scaleValueLabel)
+            TMP_Text scaleValueLabel,
+            GameObject arGuideContainer = null,
+            RectTransform arGuideRect = null,
+            RectTransform arGuideArrow = null,
+            TMP_Text arGuideLabel = null)
         {
             _flashlightButton = flashlightButton;
             _flashlightBg = flashlightBg;
@@ -247,6 +398,17 @@ namespace Lanefront.UI
             _scaleDownButton = scaleDownButton;
             _scaleUpButton = scaleUpButton;
             _scaleValueLabel = scaleValueLabel;
+            _arGuideContainer = arGuideContainer;
+            _arGuideRect = arGuideRect;
+            _arGuideArrow = arGuideArrow;
+            _arGuideLabel = arGuideLabel;
+        }
+
+        /// <summary>Binds camera and anchored arena transform so AR off-screen guide points toward the table cleanly.</summary>
+        public void BindArWayfinder(Camera arCamera, Transform battlefieldRoot)
+        {
+            _arGuideCamera = arCamera;
+            _arGuideTarget = battlefieldRoot;
         }
 
         /// <summary>Wires AR hardware torch, surface placement, and occlusion controls cleanly.</summary>
@@ -334,6 +496,7 @@ namespace Lanefront.UI
             if (_feed != null)
             {
                 _feed.CardAccepted += HandleFeedCardAccepted;
+                _feed.EmoteReceived += HandleFeedEmoteReceived;
             }
 
             if (_presenter != null)
@@ -364,10 +527,16 @@ namespace Lanefront.UI
             if (_resetCameraButton != null) _resetCameraButton.onClick.AddListener(HandleResetCamClicked);
             if (_resumeButton != null) _resumeButton.onClick.AddListener(HandleResumeClicked);
             if (_leftHandedToggleButton != null) _leftHandedToggleButton.onClick.AddListener(HandleLeftHandedToggle);
-            if (_pauseQuitButton != null) _pauseQuitButton.onClick.AddListener(HandleQuitToMenuClicked);
+            if (_pauseQuitButton != null) _pauseQuitButton.onClick.AddListener(HandlePauseForfeitClicked);
             if (_helpCloseButton != null) _helpCloseButton.onClick.AddListener(HandleHelpClicked);
             if (_rematchButton != null) _rematchButton.onClick.AddListener(HandleRematchClicked);
             if (_resultMenuButton != null) _resultMenuButton.onClick.AddListener(HandleQuitToMenuClicked);
+            if (_rematchAcceptButton != null) _rematchAcceptButton.onClick.AddListener(HandleRematchAcceptClicked);
+            if (_rematchDeclineButton != null) _rematchDeclineButton.onClick.AddListener(HandleRematchDeclineClicked);
+            if (_rematchNoticeOkButton != null) _rematchNoticeOkButton.onClick.AddListener(HandleRematchNoticeOkClicked);
+            if (_watchReplayButton != null) _watchReplayButton.onClick.AddListener(HandleWatchReplayClicked);
+            if (_emoteToggleButton != null) _emoteToggleButton.onClick.AddListener(HandleEmoteToggleClicked);
+            WireEmoteOptionButtons(true);
             if (_flashlightButton != null) _flashlightButton.onClick.AddListener(HandleFlashlightClicked);
             if (_arScanFlashlightButton != null) _arScanFlashlightButton.onClick.AddListener(HandleFlashlightClicked);
             if (_reanchorButton != null) _reanchorButton.onClick.AddListener(HandleReanchorClicked);
@@ -398,6 +567,7 @@ namespace Lanefront.UI
             if (_feed != null)
             {
                 _feed.CardAccepted -= HandleFeedCardAccepted;
+                _feed.EmoteReceived -= HandleFeedEmoteReceived;
             }
 
             if (_presenter != null)
@@ -427,10 +597,16 @@ namespace Lanefront.UI
             if (_resetCameraButton != null) _resetCameraButton.onClick.RemoveListener(HandleResetCamClicked);
             if (_resumeButton != null) _resumeButton.onClick.RemoveListener(HandleResumeClicked);
             if (_leftHandedToggleButton != null) _leftHandedToggleButton.onClick.RemoveListener(HandleLeftHandedToggle);
-            if (_pauseQuitButton != null) _pauseQuitButton.onClick.RemoveListener(HandleQuitToMenuClicked);
+            if (_pauseQuitButton != null) _pauseQuitButton.onClick.RemoveListener(HandlePauseForfeitClicked);
             if (_helpCloseButton != null) _helpCloseButton.onClick.RemoveListener(HandleHelpClicked);
             if (_rematchButton != null) _rematchButton.onClick.RemoveListener(HandleRematchClicked);
             if (_resultMenuButton != null) _resultMenuButton.onClick.RemoveListener(HandleQuitToMenuClicked);
+            if (_rematchAcceptButton != null) _rematchAcceptButton.onClick.RemoveListener(HandleRematchAcceptClicked);
+            if (_rematchDeclineButton != null) _rematchDeclineButton.onClick.RemoveListener(HandleRematchDeclineClicked);
+            if (_rematchNoticeOkButton != null) _rematchNoticeOkButton.onClick.RemoveListener(HandleRematchNoticeOkClicked);
+            if (_watchReplayButton != null) _watchReplayButton.onClick.RemoveListener(HandleWatchReplayClicked);
+            if (_emoteToggleButton != null) _emoteToggleButton.onClick.RemoveListener(HandleEmoteToggleClicked);
+            WireEmoteOptionButtons(false);
             if (_flashlightButton != null) _flashlightButton.onClick.RemoveListener(HandleFlashlightClicked);
             if (_arScanFlashlightButton != null) _arScanFlashlightButton.onClick.RemoveListener(HandleFlashlightClicked);
             if (_reanchorButton != null) _reanchorButton.onClick.RemoveListener(HandleReanchorClicked);
@@ -452,6 +628,15 @@ namespace Lanefront.UI
                 }
             }
 
+            if (_emotePopupTimer > 0f)
+            {
+                _emotePopupTimer -= Time.unscaledDeltaTime;
+                if (_emotePopupTimer <= 0f && _emotePopupBanner != null)
+                {
+                    _emotePopupBanner.SetActive(false);
+                }
+            }
+
             if (_tripleTapTimer > 0f)
             {
                 _tripleTapTimer -= Time.unscaledDeltaTime;
@@ -464,11 +649,54 @@ namespace Lanefront.UI
             if (Time.unscaledDeltaTime > 0.0001f)
             {
                 float instantFps = 1f / Time.unscaledDeltaTime;
+                float instantMs = Time.unscaledDeltaTime * 1000f;
                 _fpsSmoothed = _fpsSmoothed * 0.9f + instantFps * 0.1f;
+                _frameMsSmoothed = _frameMsSmoothed * 0.9f + instantMs * 0.1f;
             }
 
             RefreshEnergyBarSmooth();
+            UpdateGameFeelAnimations(Time.unscaledDeltaTime);
             UpdateDebugOverlay(Time.unscaledDeltaTime);
+            UpdateArWayfinder();
+        }
+
+        void UpdateGameFeelAnimations(float dt)
+        {
+            if (_countdownPunchTimer > 0f)
+            {
+                _countdownPunchTimer = Mathf.Max(0f, _countdownPunchTimer - dt);
+                if (_countdownBanner != null)
+                {
+                    float s = 1f + (_countdownPunchTimer / 0.24f) * 0.30f;
+                    _countdownBanner.transform.localScale = new Vector3(s, s, 1f);
+                }
+            }
+
+            if (_energyPunchTimer > 0f)
+            {
+                _energyPunchTimer = Mathf.Max(0f, _energyPunchTimer - dt);
+                if (_energyNumberLabel != null)
+                {
+                    float s = 1f + (_energyPunchTimer / 0.16f) * 0.24f;
+                    _energyNumberLabel.transform.localScale = new Vector3(s, s, 1f);
+                }
+            }
+
+            if (_resultPunchTimer > 0f)
+            {
+                _resultPunchTimer = Mathf.Max(0f, _resultPunchTimer - dt);
+                if (_resultTitleLabel != null)
+                {
+                    float s = 1f + (_resultPunchTimer / 0.30f) * 0.28f;
+                    _resultTitleLabel.transform.localScale = new Vector3(s, s, 1f);
+                }
+            }
+
+            if (_surgeBadge != null && _surgeBadge.activeSelf)
+            {
+                float s = 1f + 0.06f * Mathf.Sin(Time.unscaledTime * 6.5f);
+                _surgeBadge.transform.localScale = new Vector3(s, s, 1f);
+            }
         }
 
         /// <summary>Registers triple-tap gesture on corner or debug pill to toggle diagnostic overlay.</summary>
@@ -505,7 +733,7 @@ namespace Lanefront.UI
 
             if (_pauseButton != null)
             {
-                _pauseButton.gameObject.SetActive(_feed.CanPauseLocally && _feed.Phase != PresentationPhase.Ended);
+                _pauseButton.gameObject.SetActive(_feed.Phase != PresentationPhase.Ended);
             }
 
             RefreshBaseBars();
@@ -544,6 +772,48 @@ namespace Lanefront.UI
                 _lastOwnHp = ownInt;
                 _ownBaseHpLabel.SetText("{0}", ownInt);
             }
+
+            float sideMax = _feed.SideTowerMaxHp > 0f ? _feed.SideTowerMaxHp : 1500f;
+            float enemyLeft = _feed.LocalPlayerSlot == 0 ? _feed.LeftTowerHpB : _feed.LeftTowerHpA;
+            float enemyRight = _feed.LocalPlayerSlot == 0 ? _feed.RightTowerHpB : _feed.RightTowerHpA;
+            float ownLeft = _feed.LocalPlayerSlot == 0 ? _feed.LeftTowerHpA : _feed.LeftTowerHpB;
+            float ownRight = _feed.LocalPlayerSlot == 0 ? _feed.RightTowerHpA : _feed.RightTowerHpB;
+
+            UpdateMiniTowerBar(_enemyLeftTowerFill, _enemyLeftTowerLabel, enemyLeft, sideMax, ref _lastEnemyLeftHp, isLeft: true);
+            UpdateMiniTowerBar(_enemyRightTowerFill, _enemyRightTowerLabel, enemyRight, sideMax, ref _lastEnemyRightHp, isLeft: false);
+            UpdateMiniTowerBar(_ownLeftTowerFill, _ownLeftTowerLabel, ownLeft, sideMax, ref _lastOwnLeftHp, isLeft: true);
+            UpdateMiniTowerBar(_ownRightTowerFill, _ownRightTowerLabel, ownRight, sideMax, ref _lastOwnRightHp, isLeft: false);
+
+            int myCrowns = _feed.LocalPlayerSlot == 0 ? _feed.CrownsA : _feed.CrownsB;
+            int oppCrowns = _feed.LocalPlayerSlot == 0 ? _feed.CrownsB : _feed.CrownsA;
+            if ((myCrowns != _lastCrownsA || oppCrowns != _lastCrownsB) && _crownsLabel != null)
+            {
+                _lastCrownsA = myCrowns;
+                _lastCrownsB = oppCrowns;
+                _crownsLabel.SetText("YOU {0}*  -  *{1} FOE", myCrowns, oppCrowns);
+            }
+        }
+
+        static void UpdateMiniTowerBar(Image fill, TMP_Text lbl, float hp, float maxHp, ref int cachedHp, bool isLeft)
+        {
+            if (fill != null && maxHp > 0f)
+            {
+                fill.rectTransform.anchorMax = new Vector2(Mathf.Clamp01(hp / maxHp), 1f);
+            }
+
+            int intHp = Mathf.Max(0, Mathf.CeilToInt(hp));
+            if (intHp != cachedHp && lbl != null)
+            {
+                cachedHp = intHp;
+                if (isLeft)
+                {
+                    lbl.SetText("L {0}", intHp);
+                }
+                else
+                {
+                    lbl.SetText("R {0}", intHp);
+                }
+            }
         }
 
         void RefreshTimerAndCountdown()
@@ -566,6 +836,7 @@ namespace Lanefront.UI
                 {
                     _lastCountdownInt = secUp;
                     _countdownLabel.SetText("{0}", secUp);
+                    _countdownPunchTimer = 0.24f;
                 }
             }
 
@@ -607,6 +878,10 @@ namespace Lanefront.UI
 
             if (floorEnergy != _lastEnergyInt && _energyNumberLabel != null)
             {
+                if (floorEnergy > _lastEnergyInt && _lastEnergyInt >= 0)
+                {
+                    _energyPunchTimer = 0.16f;
+                }
                 _lastEnergyInt = floorEnergy;
                 _energyNumberLabel.SetText("{0}", floorEnergy);
             }
@@ -696,6 +971,7 @@ namespace Lanefront.UI
 
             if (_resultTitleLabel != null)
             {
+                _resultPunchTimer = 0.30f;
                 _resultTitleLabel.text = isDraw ? "DRAW" : (isVictory ? "VICTORY!" : "DEFEAT");
                 _resultTitleLabel.color = isDraw
                     ? new Color(0.85f, 0.90f, 0.96f)
@@ -710,18 +986,42 @@ namespace Lanefront.UI
                     PresentationEndReason.TimeExpired => isVictory ? "More Base HP at time expiration!" : "Enemy held higher Base HP.",
                     PresentationEndReason.SuddenDeathDamage => isVictory ? "Sudden Death strike won the match!" : "Enemy landed Sudden Death strike.",
                     PresentationEndReason.SuddenDeathTimeoutDraw => "Sudden Death time expired with tied Base HP.",
-                    PresentationEndReason.Quit => "Match forfeited.",
+                    PresentationEndReason.ForfeitDisconnect => isVictory ? "Opponent disconnected — Victory!" : "Disconnected from match.",
+                    PresentationEndReason.HostLeft => "Host ended the match.",
+                    PresentationEndReason.Quit => isVictory ? "Opponent forfeited — Victory!" : "Match forfeited.",
                     _ => "Match complete."
                 };
             }
 
             if (_resultStatsLabel != null)
             {
+                int myCrowns = _feed.LocalPlayerSlot == 0 ? _feed.CrownsA : _feed.CrownsB;
+                int oppCrowns = _feed.LocalPlayerSlot == 0 ? _feed.CrownsB : _feed.CrownsA;
                 int myHp = Mathf.Max(0, Mathf.CeilToInt(_feed.LocalPlayerSlot == 0 ? _feed.BaseHpA : _feed.BaseHpB));
                 int oppHp = Mathf.Max(0, Mathf.CeilToInt(_feed.LocalPlayerSlot == 0 ? _feed.BaseHpB : _feed.BaseHpA));
                 _resultStatsLabel.SetText(
-                    "Your Base: {0} HP   |   Enemy Base: {1} HP\nCards Played: {2}   |   Units Lost: {3}   |   Defeated: {4}",
-                    myHp, oppHp, _feed.PlayerUnitsPlayed, _feed.PlayerUnitsLost, _feed.EnemyUnitsDestroyed);
+                    "Crowns: YOU {0}*  -  *{1} FOE\nYour King: {2} HP  |  Enemy King: {3} HP\nCards: {4}  |  Lost: {5}  |  Defeated: {6}",
+                    myCrowns, oppCrowns, myHp, oppHp, _feed.PlayerUnitsPlayed, _feed.PlayerUnitsLost, _feed.EnemyUnitsDestroyed);
+            }
+
+            if (_rematchButton != null)
+            {
+                bool allowRematch = _feed.EndReason != PresentationEndReason.ForfeitDisconnect &&
+                                    _feed.EndReason != PresentationEndReason.HostLeft;
+                _rematchButton.interactable = allowRematch;
+            }
+            if (_rematchButtonLabel != null)
+            {
+                _rematchButtonLabel.text = "REMATCH";
+            }
+
+            if (_resultMenuButton != null)
+            {
+                TMP_Text menuBtnLbl = _resultMenuButton.GetComponentInChildren<TMP_Text>();
+                if (menuBtnLbl != null)
+                {
+                    menuBtnLbl.text = _feed.CanPauseLocally ? "MAIN MENU" : "BACK TO ROOM";
+                }
             }
         }
 
@@ -745,7 +1045,9 @@ namespace Lanefront.UI
             int len = 0;
             AppendAscii(_debugBuffer, ref len, "FPS: ");
             AppendInt(_debugBuffer, ref len, Mathf.RoundToInt(_fpsSmoothed));
-            AppendAscii(_debugBuffer, ref len, "  Tick: ");
+            AppendAscii(_debugBuffer, ref len, " (");
+            AppendFixed(_debugBuffer, ref len, _frameMsSmoothed, 2);
+            AppendAscii(_debugBuffer, ref len, "ms)  Tick: ");
             AppendInt(_debugBuffer, ref len, (int)_feed.LatestTick);
             AppendAscii(_debugBuffer, ref len, "  Units: ");
             AppendInt(_debugBuffer, ref len, _feed.ActiveUnitCount);
@@ -866,15 +1168,22 @@ namespace Lanefront.UI
             }
         }
 
-        void ForceResetDisplayCache()
+        /// <summary>Resets cached HP/timer/card HUD values cleanly at the start of a new or rematched duel.</summary>
+        public void ForceResetDisplayCache()
         {
             _lastEnemyHp = -1;
             _lastOwnHp = -1;
+            _lastEnemyLeftHp = -1;
+            _lastEnemyRightHp = -1;
+            _lastOwnLeftHp = -1;
+            _lastOwnRightHp = -1;
             _lastSecDisplay = -1;
             _lastEnergyInt = -1;
             _lastCountdownInt = -1;
             _lastNextCardId = 255;
             _lastPhase = (PresentationPhase)255;
+            _lastCrownsA = -1;
+            _lastCrownsB = -1;
         }
 
         void HandlePresenterSelectionChanged(int newSlot)
@@ -980,8 +1289,115 @@ namespace Lanefront.UI
             _lastHandledSelection = -1;
             _suppressNextDeselectSfx = false;
             PlaySfx(UiSfxType.BattleStart);
-            ForceResetDisplayCache();
+            if (_feed != null && _feed.CanPauseLocally)
+            {
+                ForceResetDisplayCache();
+            }
             _presenter?.RequestRematch();
+        }
+
+        void HandleRematchAcceptClicked()
+        {
+            _lastHandledSelection = -1;
+            _suppressNextDeselectSfx = false;
+            PlaySfx(UiSfxType.BattleStart);
+            RematchOfferResponded?.Invoke(true);
+        }
+
+        void HandleRematchDeclineClicked()
+        {
+            PlaySfx(UiSfxType.SoftClick);
+            if (_rematchOfferOverlay != null) _rematchOfferOverlay.SetActive(false);
+            RematchOfferResponded?.Invoke(false);
+        }
+
+        void HandleRematchNoticeOkClicked()
+        {
+            PlaySfx(UiSfxType.SoftClick);
+            if (_rematchNoticeOverlay != null) _rematchNoticeOverlay.SetActive(false);
+            RematchNoticeDismissed?.Invoke();
+        }
+
+        void HandleWatchReplayClicked()
+        {
+            PlaySfx(UiSfxType.BattleStart);
+            WatchReplayRequested?.Invoke();
+        }
+
+        void HandleEmoteToggleClicked()
+        {
+            PlaySfx(UiSfxType.SoftClick);
+            if (_emoteMenuPanel != null)
+            {
+                _emoteMenuPanel.SetActive(!_emoteMenuPanel.activeSelf);
+            }
+        }
+
+        void WireEmoteOptionButtons(bool add)
+        {
+            if (_emoteOptionButtons == null || _emoteOptionButtons.Length == 0)
+            {
+                return;
+            }
+
+            if (_emoteOptionActions == null || _emoteOptionActions.Length != _emoteOptionButtons.Length)
+            {
+                _emoteOptionActions = new UnityEngine.Events.UnityAction[_emoteOptionButtons.Length];
+                for (int i = 0; i < _emoteOptionButtons.Length; i++)
+                {
+                    int captured = i;
+                    _emoteOptionActions[i] = () => HandleEmoteOptionClicked((byte)captured);
+                }
+            }
+
+            for (int i = 0; i < _emoteOptionButtons.Length; i++)
+            {
+                Button btn = _emoteOptionButtons[i];
+                if (btn == null) continue;
+                if (add) btn.onClick.AddListener(_emoteOptionActions[i]);
+                else btn.onClick.RemoveListener(_emoteOptionActions[i]);
+            }
+        }
+
+        void HandleEmoteOptionClicked(byte emoteId)
+        {
+            if (_emoteMenuPanel != null)
+            {
+                _emoteMenuPanel.SetActive(false);
+            }
+            _presenter?.SendEmote(emoteId);
+        }
+
+        static readonly string[] LocalEmoteLabels = { "YOU: GG!", "YOU: NICE!", "YOU: OOPS!", "YOU: WOW!" };
+        static readonly string[] FoeEmoteLabels = { "FOE: GG!", "FOE: NICE!", "FOE: OOPS!", "FOE: WOW!" };
+
+        void HandleFeedEmoteReceived(byte senderSlot, byte emoteId)
+        {
+            bool isLocal = _feed != null && senderSlot == _feed.LocalPlayerSlot;
+            int idx = emoteId < 4 ? emoteId : 3;
+
+            if (_emotePopupBanner != null && _emotePopupLabel != null)
+            {
+                _emotePopupLabel.text = isLocal ? LocalEmoteLabels[idx] : FoeEmoteLabels[idx];
+                _emotePopupBanner.SetActive(true);
+                _emotePopupTimer = 2.2f;
+            }
+            PlaySfx(UiSfxType.SoftClick);
+        }
+
+        void HandlePauseForfeitClicked()
+        {
+            PlaySfx(UiSfxType.SoftClick);
+            _presenter?.RequestQuitMatch();
+            if (_feed == null || _feed.CanPauseLocally)
+            {
+                BackToMenuRequested?.Invoke();
+            }
+            else
+            {
+                // Keep multiplayer peer on the Result overlay so they can Accept/Decline a Rematch or return to Menu cleanly.
+                _presenter?.ResumeGame();
+            }
         }
 
         void HandleQuitToMenuClicked()
@@ -1103,7 +1519,7 @@ namespace Lanefront.UI
                 return;
             }
 
-            _settings.RenderScale = Mathf.Clamp(_settings.RenderScale + delta, 0.03f, 0.08f);
+            _settings.RenderScale = Mathf.Clamp(_settings.RenderScale + delta, 0.025f, 0.12f);
             _settings.Save();
             RenderScaleChanged?.Invoke(_settings.RenderScale);
             RefreshArSettingsLabels();
@@ -1124,6 +1540,82 @@ namespace Lanefront.UI
             if (_scaleValueLabel != null)
             {
                 _scaleValueLabel.SetText("Scale: {0:0.00} ({1:0.00}m)", _settings.RenderScale, _settings.RenderScale * 16f);
+            }
+        }
+
+        void UpdateArWayfinder()
+        {
+            if (_arGuideContainer == null)
+            {
+                return;
+            }
+
+            if (!_isArMode || _arGuideCamera == null || _arGuideTarget == null || !_arGuideTarget.gameObject.activeInHierarchy ||
+                (_arScanOverlay != null && _arScanOverlay.activeSelf) || IsPauseVisible || IsResultVisible)
+            {
+                if (_arGuideContainer.activeSelf)
+                {
+                    _arGuideContainer.SetActive(false);
+                }
+                return;
+            }
+
+            Vector3 arenaPos = _arGuideTarget.position;
+            Vector3 vp = _arGuideCamera.WorldToViewportPoint(arenaPos);
+            bool inFront = vp.z > 0.12f;
+            bool inView = inFront && vp.x >= 0.10f && vp.x <= 0.90f && vp.y >= 0.14f && vp.y <= 0.86f;
+
+            if (inView)
+            {
+                if (_arGuideContainer.activeSelf)
+                {
+                    _arGuideContainer.SetActive(false);
+                }
+                return;
+            }
+
+            if (!_arGuideContainer.activeSelf)
+            {
+                _arGuideContainer.SetActive(true);
+            }
+
+            Vector2 dir = new Vector2(vp.x - 0.5f, vp.y - 0.5f);
+            if (!inFront)
+            {
+                dir = -dir;
+            }
+
+            if (dir.sqrMagnitude < 1e-5f)
+            {
+                dir = Vector2.down;
+            }
+            dir.Normalize();
+
+            if (_arGuideArrow != null)
+            {
+                float angleDeg = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+                _arGuideArrow.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
+            }
+
+            if (_arGuideRect != null)
+            {
+                RectTransform parentRt = _arGuideRect.parent as RectTransform;
+                float halfW = (parentRt != null ? parentRt.rect.width : 1920f) * 0.36f;
+                float halfH = (parentRt != null ? parentRt.rect.height : 1080f) * 0.28f;
+                float scaleX = Mathf.Abs(dir.x) > 0.001f ? halfW / Mathf.Abs(dir.x) : float.MaxValue;
+                float scaleY = Mathf.Abs(dir.y) > 0.001f ? halfH / Mathf.Abs(dir.y) : float.MaxValue;
+                float t = Mathf.Min(scaleX, scaleY);
+                _arGuideRect.anchoredPosition = dir * t;
+            }
+
+            if (_arGuideLabel != null)
+            {
+                float distMeters = Vector3.Distance(_arGuideCamera.transform.position, arenaPos);
+                int len = 0;
+                AppendAscii(_guideBuffer, ref len, !inFront ? "TURN TO ARENA  " : "ARENA  ");
+                AppendFixed(_guideBuffer, ref len, distMeters, 1);
+                AppendAscii(_guideBuffer, ref len, "m");
+                _arGuideLabel.SetCharArray(_guideBuffer, 0, len);
             }
         }
     }

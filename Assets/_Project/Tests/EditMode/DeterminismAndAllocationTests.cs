@@ -48,10 +48,10 @@ namespace Lanefront.Tests.EditMode
                 new ReplayCommandEntry(10, new PlayCardCommand(SimConstants.OwnerB, 1, 0, 12.0f)),
                 new ReplayCommandEntry(80, new PlayCardCommand(SimConstants.OwnerA, 2, 1, 3.5f)),
                 new ReplayCommandEntry(120, new PlayCardCommand(SimConstants.OwnerB, 0, 1, 13.0f)),
-                new ReplayCommandEntry(240, new PlayCardCommand(SimConstants.OwnerA, 3, 2, 5.0f)),
-                new ReplayCommandEntry(280, new PlayCardCommand(SimConstants.OwnerB, 2, 2, 11.5f)),
+                new ReplayCommandEntry(240, new PlayCardCommand(SimConstants.OwnerA, 3, 1, 5.0f)),
+                new ReplayCommandEntry(280, new PlayCardCommand(SimConstants.OwnerB, 2, 0, 11.5f)),
                 new ReplayCommandEntry(600, new PlayCardCommand(SimConstants.OwnerA, 1, 1, 2.5f)),
-                new ReplayCommandEntry(620, new PlayCardCommand(SimConstants.OwnerB, 3, 1, 14.0f))
+                new ReplayCommandEntry(620, new PlayCardCommand(SimConstants.OwnerB, 3, 0, 14.0f))
             };
 
             ReplayResult run1 = ReplayRunner.RunRecorded(in rules, 42u, 84u, script, maxTicks: 1200);
@@ -87,8 +87,8 @@ namespace Lanefront.Tests.EditMode
         {
             SimWorld world = SimTestHelper.CreateRegulationWorld();
 
-            // Populate all 3 lanes with combat, healers, splash mortar, and flyers.
-            for (byte lane = 0; lane < 3; lane++)
+            // Populate both lanes (0 = Left, 1 = Right) with combat, healers, splash mortar, and flyers.
+            for (byte lane = 0; lane < 2; lane++)
             {
                 SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 3, lane, 4.0f);
                 SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 5, lane, 3.0f);
@@ -109,18 +109,18 @@ namespace Lanefront.Tests.EditMode
                 world.Step(NullEventSink.Instance);
             }
 
-            Assert.That(() =>
+            long beforeBytes = GC.GetAllocatedBytesForCurrentThread();
+            for (int tick = 0; tick < 200; tick++)
             {
-                for (int tick = 0; tick < 200; tick++)
+                if (tick == 40)
                 {
-                    if (tick == 40)
-                    {
-                        world.Enqueue(new PlayCardCommand(SimConstants.OwnerB, 0, 1, 12.0f));
-                    }
-
-                    world.Step(NullEventSink.Instance);
+                    world.Enqueue(new PlayCardCommand(SimConstants.OwnerB, 0, 1, 12.0f));
                 }
-            }, new NotConstraint(new UnityEngine.TestTools.Constraints.AllocatingGCMemoryConstraint()));
+
+                world.Step(NullEventSink.Instance);
+            }
+            long allocBytes = GC.GetAllocatedBytesForCurrentThread() - beforeBytes;
+            Assert.Zero(allocBytes, "200 steady-state simulation ticks must allocate 0 GC bytes.");
         }
 
         [Test]

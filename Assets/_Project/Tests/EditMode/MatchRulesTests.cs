@@ -25,6 +25,8 @@ namespace Lanefront.Tests.EditMode
         public void SimultaneousBaseZeroHp_ResultsInDraw()
         {
             SimWorld world = SimTestHelper.CreateRegulationWorld();
+            world.SideTowers[1].Hp = 0f;
+            world.SideTowers[3].Hp = 0f;
             world.Bases[SimConstants.OwnerA].Hp = 50f;
             world.Bases[SimConstants.OwnerB].Hp = 50f;
 

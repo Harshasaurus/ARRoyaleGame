@@ -20,9 +20,9 @@ namespace Lanefront.Data
         public float EnergyRegenSurge = 1.0f;
 
         [Header("Arena & Deploy Zones")]
-        public int LaneCount = 3;
+        public int LaneCount = 2;
         public float LaneLength = 16.0f;
-        public float LaneSpacing = 3.0f;
+        public float LaneSpacing = 5.0f;
         public float DeployZoneMinA = 1.0f;
         public float DeployZoneMaxA = 6.0f;
         public float DeployZoneMinB = 10.0f;

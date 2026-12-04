@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using Lanefront.App;
 using Lanefront.Core;
+using Lanefront.Net;
 using Lanefront.Presentation;
 using Lanefront.Sim;
 using Lanefront.UI;
@@ -210,12 +211,15 @@ namespace Lanefront.Tests.PlayMode
             Assert.AreEqual(0, installer.ViewManager.ActiveViewCount);
 
             // 3. Victory via real unit reaching weakened enemy base -> ResultOverlay shows VICTORY!
+            var localLink = (LocalMatchLink)installer.MatchLink;
             installer.Replica.Reset();
             installer.Feed.ResetMatchCounters();
-            installer.MatchLink.Runner.StartMatch(77u, 88u, skipCountdown: true, opponentSource: null);
-            installer.MatchLink.Runner.World.GetPlayer(SimConstants.OwnerA).SetDeckOrder(0, 1, 2, 3, 4, 5, 6, 7);
-            installer.MatchLink.Runner.World.Bases[SimConstants.OwnerB].Hp = 15f;
+            localLink.Runner.StartMatch(77u, 88u, skipCountdown: true, opponentSource: null);
+            localLink.Runner.World.GetPlayer(SimConstants.OwnerA).SetDeckOrder(7, 0, 1, 2, 3, 4, 5, 6);
+            localLink.Runner.World.SideTowers[3].Hp = 0f;
+            localLink.Runner.World.Bases[SimConstants.OwnerB].Hp = 15f;
             installer.StepVisualFrame(0.05f);
+            StepSeconds(installer, 2.2f);
             Assert.IsTrue(installer.Presenter.TryDeployAt(0, 1, 6.0f, insideArenaBounds: true));
 
             for (int i = 0; i < 300 && installer.Feed.Phase != PresentationPhase.Ended; i++)
@@ -233,7 +237,7 @@ namespace Lanefront.Tests.PlayMode
             installer.Presenter.RequestRematch();
             installer.Replica.Reset();
             installer.Feed.ResetMatchCounters();
-            installer.MatchLink.Runner.StartMatch(99u, 111u, skipCountdown: true, opponentSource: null);
+            localLink.Runner.StartMatch(99u, 111u, skipCountdown: true, opponentSource: null);
             StepSeconds(installer, 241.0f);
 
             Assert.AreEqual(PresentationPhase.Ended, installer.Feed.Phase);
@@ -389,6 +393,31 @@ namespace Lanefront.Tests.PlayMode
                 cardView.OnPointerUp(new UnityEngine.EventSystems.PointerEventData(es) { position = cardPos + new Vector2(10f, 12f) });
                 Assert.AreEqual(c, installer.Presenter.SelectedSlot, $"Tapping CardSlot_{c} must select slot {c}.");
             }
+        }
+
+        [UnityTest]
+        public IEnumerator MatchFlat_EmotesCrownsAndReplayPlayback_WorkCleanly()
+        {
+            MatchInstaller installer = null;
+            yield return LoadMatchFlatCoroutine(result => installer = result);
+
+            StepSeconds(installer, 3.2f);
+
+            // Trigger local quick emote -> verify EmoteReceived fires cleanly
+            byte receivedEmote = 255;
+            installer.Feed.EmoteReceived += (slot, id) => receivedEmote = id;
+            installer.Presenter.SendEmote(1);
+            Assert.AreEqual(1, receivedEmote);
+
+            // Collapse Enemy Left Tower -> step 0.25s for 10 Hz snapshot delivery -> verify 1 Crown & Replay auto-save
+            var localLink = (LocalMatchLink)installer.MatchLink;
+            localLink.Runner.World.SideTowers[2].Hp = 0f;
+            StepSeconds(installer, 0.25f);
+            Assert.AreEqual(1, installer.Feed.CrownsA, "Collapsing one enemy side tower must award 1 Crown.");
+
+            installer.Presenter.RequestQuitMatch();
+            StepSeconds(installer, 0.20f);
+            Assert.IsTrue(LastMatchReplayStore.HasSavedReplay(), "Match end must automatically save last match replay.");
         }
 
         static IEnumerator LoadMatchFlatCoroutine(Action<MatchInstaller> onReady)

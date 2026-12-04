@@ -14,6 +14,8 @@ namespace Lanefront.Core
         const string KeyMusic = "arroyale.musicVol";
         const string KeySfx = "arroyale.sfxVol";
         const string KeyAiDifficulty = "arroyale.aiDifficulty";
+        const string KeyDeckMask = "arroyale.deckMask";
+        const uint DefaultDeckMask = 0x76543210u;
 
         float _renderScale;
         bool _leftHandedLayout;
@@ -24,6 +26,7 @@ namespace Lanefront.Core
         float _musicVolume;
         float _sfxVolume;
         int _aiDifficultyIndex;
+        uint _deckMask;
 
         /// <summary>Loads persisted settings or falls back to canonical GDD defaults.</summary>
         public PlayerPrefsSettingsService()
@@ -37,6 +40,8 @@ namespace Lanefront.Core
             _musicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(KeyMusic, 0.7f));
             _sfxVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(KeySfx, 0.85f));
             _aiDifficultyIndex = Mathf.Clamp(PlayerPrefs.GetInt(KeyAiDifficulty, 1), 0, 2);
+            int savedDeck = PlayerPrefs.GetInt(KeyDeckMask, unchecked((int)DefaultDeckMask));
+            _deckMask = savedDeck == 0 ? DefaultDeckMask : unchecked((uint)savedDeck);
         }
 
         public float RenderScale
@@ -93,6 +98,12 @@ namespace Lanefront.Core
             set => _aiDifficultyIndex = Mathf.Clamp(value, 0, 2);
         }
 
+        public uint DeckMask
+        {
+            get => _deckMask;
+            set => _deckMask = value == 0u ? DefaultDeckMask : value;
+        }
+
         /// <summary>Commits all settings to PlayerPrefs.</summary>
         public void Save()
         {
@@ -105,6 +116,7 @@ namespace Lanefront.Core
             PlayerPrefs.SetFloat(KeyMusic, _musicVolume);
             PlayerPrefs.SetFloat(KeySfx, _sfxVolume);
             PlayerPrefs.SetInt(KeyAiDifficulty, _aiDifficultyIndex);
+            PlayerPrefs.SetInt(KeyDeckMask, unchecked((int)_deckMask));
             PlayerPrefs.Save();
         }
     }

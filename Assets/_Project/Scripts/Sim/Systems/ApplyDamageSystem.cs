@@ -53,17 +53,59 @@ namespace Lanefront.Sim.Systems
                 if (dmg > 0f)
                 {
                     bases[b].Hp = MathF.Max(0f, bases[b].Hp - dmg);
+                    if (!bases[b].IsAwake)
+                    {
+                        bases[b].IsAwake = true;
+                        events.OnEvent(new MatchEvent(
+                            MatchEventType.KingWokeUp, world.Tick, bases[b].Owner, SimConstants.KingLaneSentinel, SimConstants.KingLaneSentinel, 0,
+                            SimConstants.BaseTargetSentinel, SimConstants.NoTarget, bases[b].PosS, 0f));
+                    }
                     events.OnEvent(new MatchEvent(
                         MatchEventType.Damaged,
                         world.Tick,
                         bases[b].Owner,
-                        0,
-                        0,
+                        SimConstants.KingLaneSentinel,
+                        SimConstants.KingLaneSentinel,
                         0,
                         SimConstants.BaseTargetSentinel,
                         SimConstants.NoTarget,
                         bases[b].PosS,
                         dmg));
+                }
+            }
+
+            BaseData[] sideTowers = world.SideTowers;
+            for (int t = 0; t < sideTowers.Length; t++)
+            {
+                float dmg = sideTowers[t].DamageDelta;
+                sideTowers[t].DamageDelta = 0f;
+
+                if (dmg > 0f && sideTowers[t].Hp > 0f)
+                {
+                    sideTowers[t].Hp = MathF.Max(0f, sideTowers[t].Hp - dmg);
+                    events.OnEvent(new MatchEvent(
+                        MatchEventType.Damaged,
+                        world.Tick,
+                        sideTowers[t].Owner,
+                        sideTowers[t].Lane,
+                        sideTowers[t].Lane,
+                        0,
+                        SimConstants.BaseTargetSentinel,
+                        SimConstants.NoTarget,
+                        sideTowers[t].PosS,
+                        dmg));
+
+                    if (sideTowers[t].Hp <= 0f)
+                    {
+                        byte owner = sideTowers[t].Owner;
+                        if (owner < bases.Length && !bases[owner].IsAwake)
+                        {
+                            bases[owner].IsAwake = true;
+                            events.OnEvent(new MatchEvent(
+                                MatchEventType.KingWokeUp, world.Tick, owner, SimConstants.KingLaneSentinel, SimConstants.KingLaneSentinel, 0,
+                                SimConstants.BaseTargetSentinel, SimConstants.NoTarget, bases[owner].PosS, 0f));
+                        }
+                    }
                 }
             }
         }

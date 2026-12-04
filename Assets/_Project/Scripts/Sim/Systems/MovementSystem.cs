@@ -44,11 +44,13 @@ namespace Lanefront.Sim.Systems
                 }
 
                 float dir = myOwner == SimConstants.OwnerA ? 1f : -1f;
-                float proposedS = curPos + dir * stats.Speed * dt;
+                float speedMult = (units.SlowRemaining[slot] > 0f ? 0.5f : 1f) * (units.RageRemaining[slot] > 0f ? 1.4f : 1f);
+                float proposedS = curPos + dir * stats.Speed * speedMult * dt;
 
+                world.TryGetActiveLaneTarget(myOwner, myLane, out float targetPosS, out float targetRadius, out _);
                 if (myOwner == SimConstants.OwnerA)
                 {
-                    float maxBaseEdge = rules.LaneLength - rules.BaseRadius;
+                    float maxBaseEdge = targetPosS - targetRadius;
                     if (proposedS > maxBaseEdge)
                     {
                         proposedS = maxBaseEdge;
@@ -56,7 +58,7 @@ namespace Lanefront.Sim.Systems
                 }
                 else
                 {
-                    float minBaseEdge = rules.BaseRadius;
+                    float minBaseEdge = targetPosS + targetRadius;
                     if (proposedS < minBaseEdge)
                     {
                         proposedS = minBaseEdge;

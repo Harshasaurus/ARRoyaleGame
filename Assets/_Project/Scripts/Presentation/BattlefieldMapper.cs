@@ -17,8 +17,8 @@ namespace Lanefront.Presentation
         public BattlefieldMapper(Transform battlefieldRoot, in MatchRules rules, float renderScale = 0.05f)
         {
             BattlefieldRoot = battlefieldRoot;
-            LaneCount = rules.LaneCount > 0 ? rules.LaneCount : 3;
-            LaneSpacing = rules.LaneSpacing > 0f ? rules.LaneSpacing : 3.0f;
+            LaneCount = rules.LaneCount > 0 ? rules.LaneCount : 2;
+            LaneSpacing = rules.LaneSpacing > 0f ? rules.LaneSpacing : 5.0f;
             LaneLength = rules.LaneLength > 0f ? rules.LaneLength : 16.0f;
             SetRenderScale(renderScale);
         }
@@ -41,20 +41,26 @@ namespace Lanefront.Presentation
         /// <summary>Updates visual scale of BattlefieldRoot without affecting simulation coordinates.</summary>
         public void SetRenderScale(float scale)
         {
-            _renderScale = Mathf.Clamp(scale, 0.03f, 0.08f);
+            _renderScale = Mathf.Clamp(scale, 0.025f, 0.12f);
             if (BattlefieldRoot != null)
             {
                 BattlefieldRoot.localScale = Vector3.one * _renderScale;
             }
         }
 
-        /// <summary>Converts (lane, s) to BattlefieldRoot local coordinates (Y = 0 on surface).</summary>
+        /// <summary>Converts (lane, s) to BattlefieldRoot local coordinates (Y = 0 on surface). Supports KingLaneSentinel (centered at x = 0).</summary>
         public Vector3 SimToLocal(int lane, float s, float simHeight = 0f)
         {
             float centerLane = (LaneCount - 1) * 0.5f;
-            float x = (lane - centerLane) * LaneSpacing;
+            float x = lane == SimConstants.KingLaneSentinel ? 0f : (lane - centerLane) * LaneSpacing;
             float z = s - LaneLength * 0.5f;
             return new Vector3(x, simHeight, z);
+        }
+
+        /// <summary>Returns centered King Tower local coordinates at longitudinal coordinate s.</summary>
+        public Vector3 SimToLocalKing(float s, float simHeight = 0f)
+        {
+            return new Vector3(0f, simHeight, s - LaneLength * 0.5f);
         }
 
         /// <summary>Converts (lane, s) directly into Unity world space through BattlefieldRoot.</summary>

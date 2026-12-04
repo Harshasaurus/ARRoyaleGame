@@ -3,22 +3,25 @@ using UnityEngine;
 
 namespace Lanefront.Presentation
 {
-    /// <summary>Pooled miniature unit renderer supporting archetype silhouettes, team PropertyBlocks, and procedural animation.</summary>
+    /// <summary>Pooled miniature unit renderer hosting sculpted multi-part 3D models, team PropertyBlocks, and articulated motion.</summary>
     public sealed class UnitView : MonoBehaviour
     {
         const float HitFlashDuration = 0.08f;
         const float AttackLungeDuration = 0.16f;
         const float DeathShrinkDuration = 0.18f;
         const float AirAltitudeSim = 1.6f;
-        public const float MiniatureScaleMultiplier = 0.78f;
+        public const float MiniatureScaleMultiplier = 0.84f;
 
-        readonly Renderer[] _bodyRenderers = new Renderer[4];
         Transform _visualPivot;
         Transform _basePadTransform;
         Transform _shadowDiscTransform;
         Renderer _basePadRenderer;
         HealthBarView _healthBar;
         MaterialPropertyBlock _block;
+
+        UnitRigHandles _rig;
+        Renderer[] _flashRenderers;
+        Color[] _restColors;
 
         byte _defId;
         byte _owner;
@@ -30,51 +33,71 @@ namespace Lanefront.Presentation
         float _attackAnimTimer;
         float _deployElapsed;
         float _walkPhase;
+        float _idleTime;
         float _deathTimer;
         bool _isDying;
-        float _healthBarHeight = 1.35f;
+        float _healthBarHeight = 1.45f;
 
         public ushort UnitId { get; private set; }
+        public byte DefId => _defId;
         public bool IsDying => _isDying;
         public bool IsDeathComplete => _isDying && _deathTimer <= 0f;
 
-        /// <summary>Instantiates an unconfigured pooled UnitView shell.</summary>
-        public static UnitView CreatePoolTemplate(Transform parent)
+        /// <summary>Instantiates a pre-built pooled UnitView template dedicated to archetype defId.</summary>
+        public static UnitView CreatePoolTemplate(Transform parent, byte defId = 0)
         {
-            var go = new GameObject("PooledUnitView");
+            var go = new GameObject($"PooledUnitView_Def{defId}");
             go.transform.SetParent(parent, false);
             var view = go.AddComponent<UnitView>();
-            view.BuildHierarchy();
+            view.BuildHierarchy(defId, includeHealthBar: true);
             go.SetActive(false);
             return view;
         }
 
-        void BuildHierarchy()
+        /// <summary>Instantiates a clean 3D miniature studio preview without health bar/shadow for Editor icon rendering.</summary>
+        public static UnitView CreatePreviewModel(Transform parent, byte defId, byte owner, Color unitTint)
         {
+            var go = new GameObject($"PreviewModel_Def{defId}");
+            go.transform.SetParent(parent, false);
+            var view = go.AddComponent<UnitView>();
+            view._owner = owner;
+            view._baseTint = unitTint == default ? Color.white : unitTint;
+            view._teamColor = owner == SimConstants.OwnerA ? MiniVisualMaterials.TeamAColor : MiniVisualMaterials.TeamBColor;
+            view.BuildHierarchy(defId, includeHealthBar: false);
+            if (view._shadowDiscTransform != null)
+            {
+                view._shadowDiscTransform.gameObject.SetActive(false);
+            }
+            return view;
+        }
+
+        void BuildHierarchy(byte defId, bool includeHealthBar)
+        {
+            _defId = defId;
             _block = new MaterialPropertyBlock();
             Material opaqueLit = MiniVisualMaterials.GetSharedOpaqueLit();
 
             // Soft contact shadow disc keeping miniatures grounded over physical BattleMat printouts
             GameObject shadowGo = GameObject.CreatePrimitive(PrimitiveType.Quad);
             shadowGo.name = "ContactShadow";
-            DestroyImmediateCollider(shadowGo);
+            DestroyCollider(shadowGo);
             shadowGo.transform.SetParent(transform, false);
             shadowGo.transform.localPosition = new Vector3(0f, 0.008f, 0f);
             shadowGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-            shadowGo.transform.localScale = new Vector3(0.88f, 0.88f, 1f);
+            shadowGo.transform.localScale = new Vector3(0.92f, 0.92f, 1f);
             _shadowDiscTransform = shadowGo.transform;
             Renderer shadowRend = shadowGo.GetComponent<MeshRenderer>();
             shadowRend.sharedMaterial = MiniVisualMaterials.GetSharedTransparent();
             shadowRend.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             MiniVisualMaterials.SetRendererColor(shadowRend, _block, new Color(0.02f, 0.04f, 0.07f, 0.42f));
 
-            // Team pedestal ring/base disc at y=0
+            // Team pedestal disc at y=0
             GameObject pad = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             pad.name = "TeamBasePad";
-            DestroyImmediateCollider(pad);
+            DestroyCollider(pad);
             pad.transform.SetParent(transform, false);
-            pad.transform.localPosition = new Vector3(0f, 0.03f, 0f);
-            pad.transform.localScale = new Vector3(0.66f, 0.03f, 0.66f);
+            pad.transform.localPosition = new Vector3(0f, 0.025f, 0f);
+            pad.transform.localScale = new Vector3(0.70f, 0.025f, 0.70f);
             _basePadTransform = pad.transform;
             _basePadRenderer = pad.GetComponent<MeshRenderer>();
             _basePadRenderer.sharedMaterial = opaqueLit;
@@ -83,24 +106,29 @@ namespace Lanefront.Presentation
             pivotGo.transform.SetParent(transform, false);
             _visualPivot = pivotGo.transform;
 
-            // Create 4 modular primitive limbs/parts whose local transforms reshape per unit archetype on Activate.
-            _bodyRenderers[0] = CreatePart("Core", PrimitiveType.Cube, opaqueLit);
-            _bodyRenderers[1] = CreatePart("HeadOrTop", PrimitiveType.Sphere, opaqueLit);
-            _bodyRenderers[2] = CreatePart("LeftDetail", PrimitiveType.Cube, opaqueLit);
-            _bodyRenderers[3] = CreatePart("RightDetail", PrimitiveType.Cube, opaqueLit);
+            Color teamCol = _owner == SimConstants.OwnerB ? MiniVisualMaterials.TeamBColor : MiniVisualMaterials.TeamAColor;
+            Color tintCol = _baseTint == default ? Color.white : _baseTint;
+            UnitModelBuilder.BuildArchetypeModel(_visualPivot, defId, teamCol, tintCol, _block, out _rig);
 
-            _healthBar = HealthBarView.Create(transform);
-        }
+            _basePadTransform.localScale = new Vector3(_rig.BasePadScale, 0.025f, _rig.BasePadScale);
+            _healthBarHeight = _rig.HealthBarHeight;
 
-        Renderer CreatePart(string partName, PrimitiveType type, Material mat)
-        {
-            GameObject go = GameObject.CreatePrimitive(type);
-            go.name = partName;
-            DestroyImmediateCollider(go);
-            go.transform.SetParent(_visualPivot, false);
-            Renderer r = go.GetComponent<MeshRenderer>();
-            r.sharedMaterial = mat;
-            return r;
+            _flashRenderers = _visualPivot.GetComponentsInChildren<Renderer>(true);
+            _restColors = new Color[_flashRenderers.Length];
+            for (int i = 0; i < _flashRenderers.Length; i++)
+            {
+                _flashRenderers[i].GetPropertyBlock(_block);
+                _restColors[i] = _block.GetColor(MiniVisualMaterials.BaseColorId);
+                if (_restColors[i].a <= 0f)
+                {
+                    _restColors[i] = Color.white;
+                }
+            }
+
+            if (includeHealthBar)
+            {
+                _healthBar = HealthBarView.Create(transform);
+            }
         }
 
         /// <summary>Initializes this pooled instance for a freshly spawned or active unit.</summary>
@@ -118,6 +146,7 @@ namespace Lanefront.Presentation
             _attackAnimTimer = 0f;
             _deployElapsed = 0f;
             _walkPhase = (unitId % 7) * 0.7f;
+            _idleTime = (unitId % 11) * 0.4f;
             _deathTimer = 0f;
             _isDying = false;
 
@@ -126,9 +155,8 @@ namespace Lanefront.Presentation
             _visualPivot.localRotation = Quaternion.identity;
             _visualPivot.localScale = Vector3.one;
 
-            ConfigureSilhouette(defId);
             ApplyTeamColors(isHitFlash: false);
-            _healthBar.ConfigureTeam(_teamColor);
+            _healthBar?.ConfigureTeam(_teamColor);
             gameObject.SetActive(true);
         }
 
@@ -172,17 +200,12 @@ namespace Lanefront.Presentation
                 _deathTimer -= deltaTime;
                 float t = Mathf.Clamp01(1f - (_deathTimer / DeathShrinkDuration));
                 _visualPivot.localScale = new Vector3(1f + t * 0.35f, Mathf.Max(0.05f, 1f - t), 1f + t * 0.35f);
-                _healthBar.UpdateBar(0f, cameraTransform, false, _healthBarHeight);
+                _healthBar?.UpdateBar(0f, cameraTransform, false, _healthBarHeight);
                 return;
             }
 
             float hoverY = _layer == UnitLayer.Air ? AirAltitudeSim : 0f;
             transform.position = mapper.SimToWorld(state.Lane, state.InterpolatedS, hoverY);
-
-            if (_shadowDiscTransform != null)
-            {
-                _shadowDiscTransform.localPosition = new Vector3(0f, 0.008f - hoverY, 0f);
-            }
 
             // Face toward opponent base (+Z for A, -Z for B) in BattlefieldRoot space.
             Quaternion facingLocal = _owner == SimConstants.OwnerA
@@ -203,6 +226,13 @@ namespace Lanefront.Presentation
 
             UpdateProceduralMotion(state.State, deltaTime);
 
+            if (_shadowDiscTransform != null)
+            {
+                _shadowDiscTransform.localPosition = new Vector3(0f, 0.008f - hoverY, 0f);
+                float airShrink = _layer == UnitLayer.Air ? 0.80f : Mathf.Clamp(1f - _visualPivot.localPosition.y * 0.35f, 0.78f, 1.0f);
+                _shadowDiscTransform.localScale = new Vector3(0.92f * airShrink, 0.92f * airShrink, 1f);
+            }
+
             bool showHpBar = true;
             if (cameraTransform != null)
             {
@@ -213,14 +243,15 @@ namespace Lanefront.Presentation
                 }
             }
 
-            _healthBar.UpdateBar(state.HpRatio, cameraTransform, showHpBar, _healthBarHeight);
+            _healthBar?.UpdateBar(state.HpRatio, cameraTransform, showHpBar, _healthBarHeight);
         }
 
         void UpdateProceduralMotion(UnitState state, float deltaTime)
         {
+            _idleTime += deltaTime;
             if (_attackAnimTimer > 0f)
             {
-                _attackAnimTimer -= deltaTime;
+                _attackAnimTimer = Mathf.Max(0f, _attackAnimTimer - deltaTime);
             }
 
             Vector3 localPos = Vector3.zero;
@@ -231,116 +262,117 @@ namespace Lanefront.Presentation
             {
                 _deployElapsed += deltaTime;
                 float pop = Mathf.Clamp01(_deployElapsed / 0.28f);
-                float overshoot = pop < 1f ? Mathf.Sin(pop * Mathf.PI) * 0.18f : 0f;
-                float s = Mathf.Lerp(0.15f, 1f, pop) + overshoot;
+                float overshoot = pop < 1f ? Mathf.Sin(pop * Mathf.PI) * 0.22f : 0f;
+                float s = Mathf.Lerp(0.12f, 1f, pop) + overshoot;
                 localScale = new Vector3(s, s, s);
+                localPos.y = Mathf.Sin(pop * Mathf.PI) * 0.22f;
             }
             else if (state == UnitState.Moving)
             {
-                _walkPhase += deltaTime * (4.5f + _speed * 2.2f);
+                float speedFreq = _defId == 2 ? 7.8f : (_defId == 8 ? 6.2f : (_defId == 3 || _defId == 7 ? 3.4f : 4.6f));
+                _walkPhase += deltaTime * (speedFreq + _speed * 2.1f);
+                float bobAmp = _layer == UnitLayer.Air ? 0.16f : (_defId == 2 ? 0.15f : 0.10f);
                 float bob = _layer == UnitLayer.Air
-                    ? Mathf.Sin(_walkPhase * 0.8f) * 0.14f
-                    : Mathf.Abs(Mathf.Sin(_walkPhase)) * 0.11f;
-                float sway = Mathf.Sin(_walkPhase * 0.5f) * 5.5f;
+                    ? Mathf.Sin(_walkPhase * 0.85f) * bobAmp
+                    : Mathf.Abs(Mathf.Sin(_walkPhase)) * bobAmp;
+                float sway = Mathf.Sin(_walkPhase * 0.5f) * (_defId == 3 || _defId == 7 ? 3.5f : 6.0f);
                 localPos.y = bob;
                 localRot = Quaternion.Euler(0f, 0f, sway);
             }
-            else if (state == UnitState.Attacking)
+            else if (state == UnitState.Attacking && _layer == UnitLayer.Air)
             {
-                if (_layer == UnitLayer.Air)
-                {
-                    _walkPhase += deltaTime * 3.8f;
-                    localPos.y = Mathf.Sin(_walkPhase) * 0.09f;
-                }
+                _walkPhase += deltaTime * 4.4f;
+                localPos.y = Mathf.Sin(_walkPhase) * 0.11f;
             }
 
+            float attackImpulse = 0f;
             if (_attackAnimTimer > 0f)
             {
                 float norm = _attackAnimTimer / AttackLungeDuration;
-                float impulse = Mathf.Sin(norm * Mathf.PI);
-                localPos.z += impulse * 0.24f;
-                localRot = Quaternion.Euler(impulse * 16f, 0f, 0f);
+                attackImpulse = Mathf.Sin(norm * Mathf.PI);
+                if (_defId == 6 || _defId == 1)
+                {
+                    localPos.z -= attackImpulse * 0.14f;
+                    localRot = Quaternion.Euler(-attackImpulse * 10f, 0f, 0f);
+                }
+                else
+                {
+                    localPos.z += attackImpulse * 0.28f;
+                    localRot = Quaternion.Euler(attackImpulse * 18f, 0f, 0f);
+                }
             }
 
             _visualPivot.localPosition = localPos;
             _visualPivot.localRotation = localRot;
             _visualPivot.localScale = localScale;
+
+            UpdateArticulatedSubParts(state, attackImpulse);
         }
 
-        void ConfigureSilhouette(byte defId)
+        void UpdateArticulatedSubParts(UnitState state, float attackImpulse)
         {
-            Transform p0 = _bodyRenderers[0].transform;
-            Transform p1 = _bodyRenderers[1].transform;
-            Transform p2 = _bodyRenderers[2].transform;
-            Transform p3 = _bodyRenderers[3].transform;
-
-            _basePadTransform.localScale = new Vector3(0.66f, 0.03f, 0.66f);
-            _healthBarHeight = 1.35f;
-
-            switch (defId)
+            switch (_defId)
             {
-                case 0: // Footman: soldier torso + helmet + shield
-                    p0.localPosition = new Vector3(0f, 0.34f, 0f); p0.localScale = new Vector3(0.36f, 0.44f, 0.28f);
-                    p1.localPosition = new Vector3(0f, 0.68f, 0f); p1.localScale = new Vector3(0.28f, 0.28f, 0.28f);
-                    p2.localPosition = new Vector3(-0.24f, 0.36f, 0.14f); p2.localScale = new Vector3(0.10f, 0.38f, 0.32f);
-                    p3.localPosition = new Vector3(0.24f, 0.38f, 0.18f); p3.localScale = new Vector3(0.08f, 0.08f, 0.42f);
+                case 4: // Skyraider wing flapping
+                {
+                    float flapSpeed = state == UnitState.Moving ? 15f : 9.5f;
+                    float flap = Mathf.Sin(_idleTime * flapSpeed) * 24f;
+                    if (_rig.ArmLeft != null) _rig.ArmLeft.localRotation = _rig.RestArmLeftRot * Quaternion.Euler(0f, 0f, flap);
+                    if (_rig.ArmRight != null) _rig.ArmRight.localRotation = _rig.RestArmRightRot * Quaternion.Euler(0f, 0f, -flap);
+                    break;
+                }
+
+                case 5: // Mender spinning halo crest & staff gesture
+                    if (_rig.SpecialPivot != null)
+                    {
+                        _rig.SpecialPivot.localPosition = _rig.RestSpecialPos + new Vector3(0f, Mathf.Sin(_idleTime * 4.5f) * 0.05f + attackImpulse * 0.10f, 0f);
+                        _rig.SpecialPivot.localRotation = Quaternion.Euler(0f, _idleTime * 110f, 0f);
+                    }
+                    if (_rig.ArmRight != null)
+                    {
+                        _rig.ArmRight.localRotation = _rig.RestArmRightRot * Quaternion.Euler(attackImpulse * 28f, 0f, 0f);
+                    }
                     break;
 
-                case 1: // Archer: slender ranger + hood + forward bow arc
-                    p0.localPosition = new Vector3(0f, 0.35f, 0f); p0.localScale = new Vector3(0.28f, 0.46f, 0.24f);
-                    p1.localPosition = new Vector3(0f, 0.70f, 0f); p1.localScale = new Vector3(0.25f, 0.26f, 0.25f);
-                    p2.localPosition = new Vector3(0.20f, 0.40f, 0.22f); p2.localScale = new Vector3(0.06f, 0.50f, 0.12f);
-                    p3.localPosition = new Vector3(-0.18f, 0.36f, -0.10f); p3.localScale = new Vector3(0.10f, 0.32f, 0.10f);
+                case 6: // Mortar barrel recoil kick
+                    if (_rig.SpecialPivot != null)
+                    {
+                        _rig.SpecialPivot.localPosition = _rig.RestSpecialPos + new Vector3(0f, -attackImpulse * 0.08f, -attackImpulse * 0.12f);
+                        _rig.SpecialPivot.localRotation = _rig.RestSpecialRot * Quaternion.Euler(-attackImpulse * 12f, 0f, 0f);
+                    }
                     break;
 
-                case 2: // Swarm: small nimble beast
-                    _basePadTransform.localScale = new Vector3(0.46f, 0.03f, 0.46f);
-                    p0.localPosition = new Vector3(0f, 0.20f, 0f); p0.localScale = new Vector3(0.28f, 0.20f, 0.36f);
-                    p1.localPosition = new Vector3(0f, 0.34f, 0.16f); p1.localScale = new Vector3(0.20f, 0.18f, 0.20f);
-                    p2.localPosition = new Vector3(-0.12f, 0.42f, 0.14f); p2.localScale = new Vector3(0.06f, 0.16f, 0.06f);
-                    p3.localPosition = new Vector3(0.12f, 0.42f, 0.14f); p3.localScale = new Vector3(0.06f, 0.16f, 0.06f);
-                    _healthBarHeight = 0.85f;
+                case 0: // Footman broadsword chop & shield brace
+                case 7: // Warlord giant double axe cleave
+                    if (_rig.ArmLeft != null) _rig.ArmLeft.localRotation = _rig.RestArmLeftRot * Quaternion.Euler(-attackImpulse * 16f, attackImpulse * 12f, 0f);
+                    if (_rig.ArmRight != null) _rig.ArmRight.localRotation = _rig.RestArmRightRot * Quaternion.Euler(attackImpulse * (_defId == 7 ? 56f : 42f), 0f, -attackImpulse * 16f);
                     break;
 
-                case 3: // Bulwark: heavy armored colossus + massive front shield
-                    _basePadTransform.localScale = new Vector3(0.90f, 0.04f, 0.90f);
-                    p0.localPosition = new Vector3(0f, 0.45f, -0.04f); p0.localScale = new Vector3(0.62f, 0.68f, 0.46f);
-                    p1.localPosition = new Vector3(0f, 0.88f, -0.02f); p1.localScale = new Vector3(0.36f, 0.32f, 0.36f);
-                    p2.localPosition = new Vector3(0f, 0.44f, 0.28f); p2.localScale = new Vector3(0.68f, 0.62f, 0.12f);
-                    p3.localPosition = new Vector3(0.38f, 0.42f, 0f); p3.localScale = new Vector3(0.18f, 0.42f, 0.24f);
-                    _healthBarHeight = 1.65f;
+                case 3: // Bulwark tower shield slam & mace swing
+                    if (_rig.ArmLeft != null)
+                    {
+                        _rig.ArmLeft.localPosition = _rig.RestArmLeftPos + new Vector3(0f, 0f, attackImpulse * 0.16f);
+                        _rig.ArmLeft.localRotation = _rig.RestArmLeftRot * Quaternion.Euler(attackImpulse * 10f, 0f, 0f);
+                    }
+                    if (_rig.ArmRight != null) _rig.ArmRight.localRotation = _rig.RestArmRightRot * Quaternion.Euler(attackImpulse * 38f, 0f, 0f);
                     break;
 
-                case 4: // Skyraider: sleek winged flyer
-                    p0.localPosition = new Vector3(0f, 0.26f, 0f); p0.localScale = new Vector3(0.26f, 0.22f, 0.56f);
-                    p1.localPosition = new Vector3(0f, 0.42f, 0.14f); p1.localScale = new Vector3(0.24f, 0.24f, 0.24f);
-                    p2.localPosition = new Vector3(-0.42f, 0.28f, -0.04f); p2.localScale = new Vector3(0.56f, 0.06f, 0.26f);
-                    p3.localPosition = new Vector3(0.42f, 0.28f, -0.04f); p3.localScale = new Vector3(0.56f, 0.06f, 0.26f);
-                    _healthBarHeight = 1.05f;
+                case 2: // Swarm twin dagger flurry
+                    if (_rig.ArmLeft != null) _rig.ArmLeft.localRotation = _rig.RestArmLeftRot * Quaternion.Euler(attackImpulse * 40f, 0f, 0f);
+                    if (_rig.ArmRight != null) _rig.ArmRight.localRotation = _rig.RestArmRightRot * Quaternion.Euler(attackImpulse * 40f, 0f, 0f);
                     break;
 
-                case 5: // Mender: robed support with glowing halo crest
-                    p0.localPosition = new Vector3(0f, 0.34f, 0f); p0.localScale = new Vector3(0.34f, 0.48f, 0.34f);
-                    p1.localPosition = new Vector3(0f, 0.68f, 0f); p1.localScale = new Vector3(0.26f, 0.26f, 0.26f);
-                    p2.localPosition = new Vector3(0f, 0.94f, 0f); p2.localScale = new Vector3(0.40f, 0.06f, 0.40f);
-                    p3.localPosition = new Vector3(0.22f, 0.42f, 0.16f); p3.localScale = new Vector3(0.08f, 0.48f, 0.08f);
+                case 1: // Archer bow recoil
+                    if (_rig.ArmLeft != null) _rig.ArmLeft.localRotation = _rig.RestArmLeftRot * Quaternion.Euler(-attackImpulse * 18f, 0f, 0f);
                     break;
 
-                case 6: // Mortar: wheeled base + angled barrel
-                    p0.localPosition = new Vector3(0f, 0.24f, -0.04f); p0.localScale = new Vector3(0.50f, 0.22f, 0.52f);
-                    p1.localPosition = new Vector3(0f, 0.44f, 0.10f); p1.localScale = new Vector3(0.28f, 0.42f, 0.28f);
-                    p2.localPosition = new Vector3(-0.30f, 0.18f, 0f); p2.localScale = new Vector3(0.10f, 0.28f, 0.44f);
-                    p3.localPosition = new Vector3(0.30f, 0.18f, 0f); p3.localScale = new Vector3(0.10f, 0.28f, 0.44f);
-                    break;
-
-                case 7: // Warlord: giant champion + horned shoulders + axe
-                default:
-                    _basePadTransform.localScale = new Vector3(0.92f, 0.04f, 0.92f);
-                    p0.localPosition = new Vector3(0f, 0.48f, 0f); p0.localScale = new Vector3(0.56f, 0.68f, 0.42f);
-                    p1.localPosition = new Vector3(0f, 0.96f, 0f); p1.localScale = new Vector3(0.34f, 0.34f, 0.34f);
-                    p2.localPosition = new Vector3(-0.38f, 0.64f, 0f); p2.localScale = new Vector3(0.22f, 0.26f, 0.34f);
-                    p3.localPosition = new Vector3(0.38f, 0.54f, 0.24f); p3.localScale = new Vector3(0.10f, 0.52f, 0.42f);
-                    _healthBarHeight = 1.75f;
+                case 8: // Royal Lancer jousting lance thrust & shield brace
+                    if (_rig.ArmLeft != null) _rig.ArmLeft.localRotation = _rig.RestArmLeftRot * Quaternion.Euler(-attackImpulse * 12f, attackImpulse * 18f, 0f);
+                    if (_rig.ArmRight != null)
+                    {
+                        _rig.ArmRight.localPosition = _rig.RestArmRightPos + new Vector3(0f, 0f, attackImpulse * 0.34f);
+                        _rig.ArmRight.localRotation = _rig.RestArmRightRot * Quaternion.Euler(attackImpulse * 10f, 0f, 0f);
+                    }
                     break;
             }
         }
@@ -349,31 +381,52 @@ namespace Lanefront.Presentation
         {
             if (isHitFlash)
             {
-                for (int i = 0; i < _bodyRenderers.Length; i++)
+                if (_flashRenderers != null)
                 {
-                    MiniVisualMaterials.SetRendererColor(_bodyRenderers[i], _block, Color.white);
+                    for (int i = 0; i < _flashRenderers.Length; i++)
+                    {
+                        MiniVisualMaterials.SetRendererColor(_flashRenderers[i], _block, Color.white);
+                    }
                 }
-
                 return;
             }
 
-            Color primary = Color.Lerp(_baseTint, _teamColor, 0.38f);
-            Color secondary = Color.Lerp(primary, Color.white, 0.22f);
+            if (_flashRenderers != null && _restColors != null)
+            {
+                for (int i = 0; i < _flashRenderers.Length; i++)
+                {
+                    MiniVisualMaterials.SetRendererColor(_flashRenderers[i], _block, _restColors[i]);
+                }
+            }
+
+            Color primary = Color.Lerp(_baseTint, _teamColor, 0.42f);
+            Color accent = Color.Lerp(_teamColor, Color.white, 0.15f);
 
             MiniVisualMaterials.SetRendererColor(_basePadRenderer, _block, _teamColor);
-            MiniVisualMaterials.SetRendererColor(_bodyRenderers[0], _block, primary);
-            MiniVisualMaterials.SetRendererColor(_bodyRenderers[1], _block, secondary);
-            MiniVisualMaterials.SetRendererColor(_bodyRenderers[2], _block, _teamColor);
-            MiniVisualMaterials.SetRendererColor(_bodyRenderers[3], _block, _defId == 5 ? new Color(0.3f, 0.95f, 0.65f) : secondary);
+            for (int i = 0; i < _rig.PrimaryCount; i++)
+            {
+                MiniVisualMaterials.SetRendererColor(_rig.PrimaryParts[i], _block, primary);
+            }
+            for (int i = 0; i < _rig.SecondaryCount; i++)
+            {
+                MiniVisualMaterials.SetRendererColor(_rig.SecondaryParts[i], _block, accent);
+            }
+            for (int i = 0; i < _rig.AccentCount; i++)
+            {
+                MiniVisualMaterials.SetRendererColor(_rig.AccentParts[i], _block, _teamColor);
+            }
         }
 
-        static void DestroyImmediateCollider(GameObject go)
+        static void DestroyCollider(GameObject go)
         {
             Collider col = go.GetComponent<Collider>();
-            if (col != null)
+            if (col == null)
             {
-                Destroy(col);
+                return;
             }
+
+            if (Application.isPlaying) Destroy(col);
+            else DestroyImmediate(col);
         }
     }
 }

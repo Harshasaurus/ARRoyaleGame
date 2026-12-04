@@ -33,6 +33,9 @@ namespace Lanefront.App
         [SerializeField] MonoBehaviour _torchControllerComponent;
         [SerializeField] MonoBehaviour _arEnvironmentComponent;
 
+        [Header("Audio")]
+        [SerializeField] MatchAudioPack _matchAudioPack;
+
         ISettingsService _settings;
         MatchLaunchOptions _launchOptions;
         ISharedOrigin _sharedOrigin;
@@ -44,30 +47,45 @@ namespace Lanefront.App
         bool _waitingForInitialLock;
         bool _pausedByTrackingLoss;
         bool _lastPlaneCandidate;
+        bool _isReplayMode;
+        bool _aiSentEndEmote;
+        ReplayRecord _activeRecording;
+        SimRunner _recordedRunner;
 
         MatchRules _rules;
-        LocalMatchLink _matchLink;
+        IMatchLink _matchLink;
+        NgoMatchLink _netMatchLink;
         ClientReplica _replica;
         BattlefieldMapper _mapper;
         ArenaBoardView _boardView;
         GhostPreviewView _ghostPreview;
         BaseView _baseA;
         BaseView _baseB;
+        BaseView _leftTowerA;
+        BaseView _rightTowerA;
+        BaseView _leftTowerB;
+        BaseView _rightTowerB;
         UnitViewManager _viewManager;
         MatchPresentationFeed _feed;
         HudPresenter _presenter;
+        MatchAudioController _matchAudio;
 
         Func<int, InterpolatedUnitState> _cachedUnitGetter;
         bool _initialized;
+        int _lastAudioCountdownSec = -1;
+        bool _lastAudioSurge;
+        bool _playedGoAudio;
+        bool _playedEndAudio;
 
         public MatchPresentationFeed Feed => _feed;
         public HudPresenter Presenter => _presenter;
-        public LocalMatchLink MatchLink => _matchLink;
+        public IMatchLink MatchLink => _matchLink;
         public ClientReplica Replica => _replica;
         public BattlefieldMapper Mapper => _mapper;
         public UnitViewManager ViewManager => _viewManager;
         public MatchHudView HudView => _hudView;
         public ArenaBoardView BoardView => _boardView;
+        public MatchAudioController AudioController => _matchAudio;
         public bool IsArMode => _isArMode;
         public bool IsWaitingForInitialLock => _waitingForInitialLock;
 
@@ -119,6 +137,12 @@ namespace Lanefront.App
             _arEnvironmentComponent = arEnvironmentComponent;
         }
 
+        /// <summary>Assigns the serialized M5 combat SFX and adaptive music pack cleanly.</summary>
+        public void ConfigureMatchAudio(MatchAudioPack pack)
+        {
+            _matchAudioPack = pack;
+        }
+
         void Start()
         {
             if (!_initialized)
@@ -135,6 +159,20 @@ namespace Lanefront.App
                 _hudView.ResetCameraRequested -= HandleResetCameraRequested;
                 _hudView.ReanchorRequested -= HandleReanchorRequested;
                 _hudView.RenderScaleChanged -= HandleRenderScaleChanged;
+                _hudView.RematchOfferResponded -= HandleRematchOfferResponded;
+                _hudView.RematchNoticeDismissed -= HandleRematchNoticeDismissed;
+                _hudView.WatchReplayRequested -= HandleWatchReplayRequested;
+            }
+
+            if (_feed != null)
+            {
+                _feed.EmoteRequested -= HandleLocalEmoteRequested;
+            }
+
+            if (_recordedRunner != null)
+            {
+                _recordedRunner.CommandRecorded -= HandleRecordedCommand;
+                _recordedRunner = null;
             }
 
             if (_sharedOrigin != null)
@@ -152,6 +190,22 @@ namespace Lanefront.App
                 _matchLink.EventReceived -= HandleLinkEvent;
                 _matchLink.PlayerStateReceived -= HandlePlayerState;
                 _replica?.Detach(_matchLink);
+            }
+
+            if (_netMatchLink != null)
+            {
+                MultiplayerSessionController activeSession = MultiplayerSessionController.ResolveOrCreate();
+                if (activeSession != null)
+                {
+                    activeSession.RemoteMatchStarted -= HandleSessionRemoteMatchStarted;
+                    activeSession.PeerReturnedToLobby -= HandlePeerReturnedToLobby;
+                }
+                _netMatchLink.OpponentPresenceChanged -= HandleOpponentPresenceChanged;
+                _netMatchLink.RemoteArenaStatusChanged -= HandleRemoteArenaStatusChanged;
+                _netMatchLink.RematchFlowChanged -= HandleRematchFlowChanged;
+                _netMatchLink.MatchRestarted -= HandleMutualMatchRestarted;
+                _netMatchLink.EmoteReceived -= HandleRemoteEmoteReceived;
+                _netMatchLink = null;
             }
 
             _presenter?.Dispose();
@@ -195,23 +249,92 @@ namespace Lanefront.App
                 _mapper.ApplyOriginPose(_sharedOrigin.BattlefieldPose);
             }
 
+            MultiplayerSessionController session = MultiplayerSessionController.ResolveOrCreate();
+            bool useMultiplayer = !_launchOptions.IsReplayMode &&
+                (_launchOptions.IsMultiplayer || (session != null && session.ActiveMatchLink != null)) &&
+                session != null && session.ActiveMatchLink != null;
+
+            uint customDeckMask = _launchOptions.CustomDeckMask != 0u
+                ? _launchOptions.CustomDeckMask
+                : (_settings != null ? _settings.DeckMask : SimConstants.DefaultDeckMask);
+
+            if (!useMultiplayer && _launchOptions.IsReplayMode &&
+                LastMatchReplayStore.TryFromBytes(_launchOptions.ReplayBlob, out ReplayRecord replayRecord))
+            {
+                _isReplayMode = true;
+                _matchLink = new ReplayMatchLink(
+                    in _rules,
+                    replayRecord.Entries,
+                    replayRecord.SeedA,
+                    replayRecord.SeedB,
+                    SimConstants.OwnerA,
+                    skipCountdown: true,
+                    deckMaskA: replayRecord.DeckMaskA,
+                    deckMaskB: replayRecord.DeckMaskB);
+            }
+            else if (useMultiplayer)
+            {
+                _netMatchLink = session.ActiveMatchLink;
+                _matchLink = _netMatchLink;
+                session.RemoteMatchStarted += HandleSessionRemoteMatchStarted;
+                session.PeerReturnedToLobby += HandlePeerReturnedToLobby;
+                _netMatchLink.OpponentPresenceChanged += HandleOpponentPresenceChanged;
+                _netMatchLink.RemoteArenaStatusChanged += HandleRemoteArenaStatusChanged;
+                _netMatchLink.RematchFlowChanged += HandleRematchFlowChanged;
+                _netMatchLink.MatchRestarted += HandleMutualMatchRestarted;
+                _netMatchLink.EmoteReceived += HandleRemoteEmoteReceived;
+                _recordedRunner = _netMatchLink.HostRunner;
+            }
+            else
+            {
+                AiDifficulty diff = (AiDifficulty)Mathf.Clamp(_launchOptions.AiDifficultyIndex, 0, 2);
+                var localLink = new LocalMatchLink(in _rules, diff, _launchOptions.SeedA, _launchOptions.SeedB, _launchOptions.SkipCountdown, customDeckMask);
+                _matchLink = localLink;
+                _recordedRunner = localLink.Runner;
+            }
+
+            if (_recordedRunner != null)
+            {
+                _recordedRunner.CommandRecorded += HandleRecordedCommand;
+                ResetReplayRecorder(_launchOptions.SeedA, _launchOptions.SeedB, customDeckMask, SimConstants.DefaultDeckMask);
+            }
+
+            byte localSlot = _matchLink.LocalPlayerSlot;
+            if (_sharedOrigin is Lanefront.AR.SharedOriginAnchor arAnchor)
+            {
+                arAnchor.ConfigureLocalPlayerSlot(localSlot);
+            }
+
             if (_orbitCamera != null)
             {
                 _orbitCamera.SetTarget(_battlefieldRoot);
+                _orbitCamera.SetDefaultYaw(localSlot == SimConstants.OwnerB ? 180f : 0f);
                 _orbitCamera.ResetView();
             }
 
-            _boardView = ArenaBoardView.Create(_battlefieldRoot, in _rules, SimConstants.OwnerA);
-            _baseA = BaseView.Create(_battlefieldRoot, SimConstants.OwnerA, _mapper.SimToLocal(1, 0f), _rules.BaseRadius, _worldFont);
-            _baseB = BaseView.Create(_battlefieldRoot, SimConstants.OwnerB, _mapper.SimToLocal(1, _rules.LaneLength), _rules.BaseRadius, _worldFont);
+            _boardView = ArenaBoardView.Create(_battlefieldRoot, in _rules, localSlot);
+            _baseA = BaseView.Create(_battlefieldRoot, SimConstants.OwnerA, _mapper.SimToLocalKing(0f), _rules.BaseRadius, _worldFont, lane: SimConstants.KingLaneSentinel, isKingTower: true);
+            _baseB = BaseView.Create(_battlefieldRoot, SimConstants.OwnerB, _mapper.SimToLocalKing(_rules.LaneLength), _rules.BaseRadius, _worldFont, lane: SimConstants.KingLaneSentinel, isKingTower: true);
+            float sideOffset = Mathf.Min(SimConstants.SideTowerOffsetS, _rules.LaneLength * 0.25f);
+            float sideRadius = _rules.BaseRadius * SimConstants.SideTowerRadiusScale;
+            byte rightLane = (byte)Mathf.Max(1, _rules.LaneCount - 1);
+            _leftTowerA = BaseView.Create(_battlefieldRoot, SimConstants.OwnerA, _mapper.SimToLocal(0, sideOffset), sideRadius, _worldFont, lane: 0, isKingTower: false);
+            _rightTowerA = BaseView.Create(_battlefieldRoot, SimConstants.OwnerA, _mapper.SimToLocal(rightLane, sideOffset), sideRadius, _worldFont, lane: rightLane, isKingTower: false);
+            _leftTowerB = BaseView.Create(_battlefieldRoot, SimConstants.OwnerB, _mapper.SimToLocal(0, _rules.LaneLength - sideOffset), sideRadius, _worldFont, lane: 0, isKingTower: false);
+            _rightTowerB = BaseView.Create(_battlefieldRoot, SimConstants.OwnerB, _mapper.SimToLocal(rightLane, _rules.LaneLength - sideOffset), sideRadius, _worldFont, lane: rightLane, isKingTower: false);
             _ghostPreview = GhostPreviewView.Create(_battlefieldRoot);
 
-            AiDifficulty diff = (AiDifficulty)Mathf.Clamp(_launchOptions.AiDifficultyIndex, 0, 2);
-            _matchLink = new LocalMatchLink(in _rules, diff, _launchOptions.SeedA, _launchOptions.SeedB, _launchOptions.SkipCountdown);
             _replica = new ClientReplica(in _rules);
             _replica.Attach(_matchLink);
 
             _viewManager = new UnitViewManager(_poolRoot, _mapper, _matchConfig, in _rules, _baseA, _baseB);
+            _viewManager.BindSideTowers(_leftTowerA, _rightTowerA, _leftTowerB, _rightTowerB);
+            if (_poolRoot != null)
+            {
+                _matchAudio = _poolRoot.GetComponent<MatchAudioController>() ?? _poolRoot.gameObject.AddComponent<MatchAudioController>();
+                _matchAudio.Configure(_matchAudioPack, _settings);
+            }
+            _viewManager.BindGameFeelDrivers(_matchAudio, _orbitCamera);
             _cachedUnitGetter = _replica.GetUnit;
 
             _feed = new MatchPresentationFeed();
@@ -224,6 +347,7 @@ namespace Lanefront.App
                 requestPause: HandleRequestPause,
                 requestForfeit: HandleRequestForfeit,
                 requestRematch: HandleRequestRematch);
+            _feed.EmoteRequested += HandleLocalEmoteRequested;
 
             _matchLink.EventReceived += HandleLinkEvent;
             _matchLink.PlayerStateReceived += HandlePlayerState;
@@ -239,10 +363,18 @@ namespace Lanefront.App
             {
                 _hudView.Bind(_feed, _presenter, _settings);
                 _hudView.BindArControls(_isArMode, _torchController, _surfacePlacer, _arEnvController);
+                _hudView.BindArWayfinder(_matchCamera, _battlefieldRoot);
                 _hudView.BackToMenuRequested += HandleBackToMenuRequested;
                 _hudView.ResetCameraRequested += HandleResetCameraRequested;
                 _hudView.ReanchorRequested += HandleReanchorRequested;
                 _hudView.RenderScaleChanged += HandleRenderScaleChanged;
+                _hudView.RematchOfferResponded += HandleRematchOfferResponded;
+                _hudView.RematchNoticeDismissed += HandleRematchNoticeDismissed;
+                _hudView.WatchReplayRequested += HandleWatchReplayRequested;
+                if (_isReplayMode)
+                {
+                    _hudView.ShowToast("REPLAY MODE · Last Match");
+                }
             }
 
             if (_inputController != null)
@@ -255,7 +387,9 @@ namespace Lanefront.App
                     _feed,
                     _presenter,
                     _hudView,
-                    _orbitCamera);
+                    _orbitCamera,
+                    rotateArenaYaw: null,
+                    scaleArenaDelta: HandleArPinchScale);
             }
 
             if (_sharedOrigin != null)
@@ -304,6 +438,13 @@ namespace Lanefront.App
                         RefreshArOriginOverlay();
                     }
 
+                    // Keep multiplayer netcode + replica synchronized while scanning or relocalizing AR locally.
+                    if (_matchLink != null && !_matchLink.CanPauseLocally)
+                    {
+                        _matchLink.Tick(Time.deltaTime);
+                        _replica?.AdvanceFrame(Time.deltaTime);
+                    }
+
                     return;
                 }
 
@@ -332,9 +473,20 @@ namespace Lanefront.App
                 out float debugInterpS,
                 out Vector3 debugWorldPos);
 
+            _baseA?.SetKingAwake(_replica.KingAwakeA);
+            _baseB?.SetKingAwake(_replica.KingAwakeB);
             _baseA?.UpdateBase(_replica.BaseHpA, _replica.BaseMaxHpA, deltaTime, camT);
             _baseB?.UpdateBase(_replica.BaseHpB, _replica.BaseMaxHpB, deltaTime, camT);
+            _leftTowerA?.UpdateBase(_replica.LeftTowerHpA, _replica.SideTowerMaxHp, deltaTime, camT);
+            _rightTowerA?.UpdateBase(_replica.RightTowerHpA, _replica.SideTowerMaxHp, deltaTime, camT);
+            _leftTowerB?.UpdateBase(_replica.LeftTowerHpB, _replica.SideTowerMaxHp, deltaTime, camT);
+            _rightTowerB?.UpdateBase(_replica.RightTowerHpB, _replica.SideTowerMaxHp, deltaTime, camT);
+            bool openLeft = _matchLink.LocalPlayerSlot == SimConstants.OwnerA ? _replica.LeftTowerHpB <= 0f : _replica.LeftTowerHpA <= 0f;
+            bool openRight = _matchLink.LocalPlayerSlot == SimConstants.OwnerA ? _replica.RightTowerHpB <= 0f : _replica.RightTowerHpA <= 0f;
+            _boardView?.UpdatePocketDeployState(openLeft, openRight);
             _boardView?.UpdateSurgeEffect(_replica.SurgeActive, Time.time);
+
+            UpdateMatchAudioCues(deltaTime);
 
             _feed.ApplyWorldState(
                 _replica.Phase,
@@ -353,7 +505,56 @@ namespace Lanefront.App
                 debugId,
                 debugAuthS,
                 debugInterpS,
-                debugWorldPos);
+                debugWorldPos,
+                _replica.SideTowerMaxHp,
+                _replica.LeftTowerHpA,
+                _replica.RightTowerHpA,
+                _replica.LeftTowerHpB,
+                _replica.RightTowerHpB,
+                _replica.KingAwakeA,
+                _replica.KingAwakeB);
+        }
+
+        void UpdateMatchAudioCues(float deltaTime)
+        {
+            if (_matchAudio == null || _replica == null)
+            {
+                return;
+            }
+
+            if (_replica.Phase == MatchPhase.Countdown)
+            {
+                int sec = Mathf.Max(1, Mathf.CeilToInt(_replica.CountdownRemaining));
+                if (sec != _lastAudioCountdownSec)
+                {
+                    _lastAudioCountdownSec = sec;
+                    _matchAudio.PlaySfx(MatchSfxType.CountdownPip);
+                }
+            }
+            else if (!_playedGoAudio && (_replica.Phase == MatchPhase.Regulation || _replica.Phase == MatchPhase.SuddenDeath))
+            {
+                _playedGoAudio = true;
+                if (_lastAudioCountdownSec > 0)
+                {
+                    _matchAudio.PlaySfx(MatchSfxType.CountdownGo);
+                }
+            }
+
+            if (_replica.SurgeActive && !_lastAudioSurge)
+            {
+                _lastAudioSurge = true;
+                _matchAudio.PlaySfx(MatchSfxType.SurgeHorn);
+            }
+
+            if (_replica.Phase == MatchPhase.Ended && !_playedEndAudio)
+            {
+                _playedEndAudio = true;
+                bool isVictory = _replica.WinnerSlot == _matchLink.LocalPlayerSlot;
+                _matchAudio.PlaySfx(isVictory ? MatchSfxType.VictoryFanfare : MatchSfxType.DefeatStinger);
+            }
+
+            bool isPaused = _presenter != null && _presenter.PauseMenuOpen;
+            _matchAudio.StepAudio(_replica.SurgeActive, isPaused, _replica.Phase == MatchPhase.Ended, deltaTime);
         }
 
         void HandleSendPlayCard(byte slotIndex, byte lane, float deployS)
@@ -366,11 +567,124 @@ namespace Lanefront.App
 
         void HandleRequestRematch()
         {
+            uint salt = (uint)System.Environment.TickCount;
+            uint seedA = 0x5A170001u ^ salt;
+            uint seedB = 0x5A170002u ^ (salt * 31u);
+
+            if (_netMatchLink != null)
+            {
+                // Multiplayer mutual rematch: wait for opponent Accept before resetting views or restarting simulation.
+                _netMatchLink.RequestRematch(seedA, seedB, _launchOptions.SkipCountdown);
+                return;
+            }
+
             _viewManager.ResetAll();
             _replica.Reset();
             _feed.ResetMatchCounters();
-            uint salt = (uint)System.Environment.TickCount;
-            _matchLink.RequestRematch(0x5A170001u ^ salt, 0x5A170002u ^ (salt * 31u), _launchOptions.SkipCountdown);
+            ResetAudioCues();
+            _aiSentEndEmote = false;
+            uint customMask = _settings != null ? _settings.DeckMask : SimConstants.DefaultDeckMask;
+            ResetReplayRecorder(seedA, seedB, customMask, SimConstants.DefaultDeckMask);
+            _matchLink.RequestRematch(seedA, seedB, _launchOptions.SkipCountdown);
+        }
+
+        void ResetAudioCues()
+        {
+            _lastAudioCountdownSec = -1;
+            _lastAudioSurge = false;
+            _playedGoAudio = false;
+            _playedEndAudio = false;
+            _matchAudio?.ResetForRematch();
+        }
+
+        void HandleRematchOfferResponded(bool accept) => _netMatchLink?.RespondToRematch(accept);
+        void HandleRematchNoticeDismissed() => _netMatchLink?.DismissRematchNotice();
+
+        void HandleRematchFlowChanged(RematchFlowState state, string detail)
+        {
+            if (_hudView == null)
+            {
+                return;
+            }
+
+            bool rematchAllowed = _netMatchLink == null || _netMatchLink.IsOpponentConnected;
+            _hudView.SetRematchUiState(
+                waitingForOpponent: state == RematchFlowState.WaitingForOpponent,
+                showOffer: state == RematchFlowState.IncomingOffer,
+                showNotice: state == RematchFlowState.Declined,
+                message: detail,
+                rematchAllowed: rematchAllowed);
+        }
+
+        void HandleMutualMatchRestarted()
+        {
+            _hudView?.SetRematchUiState(false, false, false, string.Empty);
+            _hudView?.ForceResetDisplayCache();
+            _viewManager?.ResetAll();
+            _replica?.Reset();
+            _feed?.ResetMatchCounters();
+            ResetAudioCues();
+            _aiSentEndEmote = false;
+            ResetReplayRecorder(_launchOptions.SeedA, _launchOptions.SeedB, _launchOptions.CustomDeckMask, SimConstants.DefaultDeckMask);
+        }
+
+        void HandleRecordedCommand(PlayCardCommand cmd, int tick)
+        {
+            if (_activeRecording != null && _activeRecording.Entries.Count < LastMatchReplayStore.MaxRecordedCommands)
+            {
+                _activeRecording.Entries.Add(new ReplayCommandEntry(tick, in cmd));
+            }
+        }
+
+        void ResetReplayRecorder(uint seedA, uint seedB, uint maskA, uint maskB)
+        {
+            if (_isReplayMode || _recordedRunner == null)
+            {
+                return;
+            }
+
+            _activeRecording = new ReplayRecord
+            {
+                SeedA = seedA,
+                SeedB = seedB,
+                DeckMaskA = maskA != 0u ? maskA : SimConstants.DefaultDeckMask,
+                DeckMaskB = maskB != 0u ? maskB : SimConstants.DefaultDeckMask
+            };
+        }
+
+        void HandleLocalEmoteRequested(byte emoteId)
+        {
+            if (_netMatchLink != null)
+            {
+                _netMatchLink.SendEmote(emoteId);
+                return;
+            }
+
+            _feed?.NotifyEmoteReceived(_matchLink.LocalPlayerSlot, emoteId);
+        }
+
+        void HandleRemoteEmoteReceived(byte senderSlot, byte emoteId)
+        {
+            _feed?.NotifyEmoteReceived(senderSlot, emoteId);
+        }
+
+        void HandleWatchReplayRequested()
+        {
+            if (!LastMatchReplayStore.TryLoadLatestBytes(out byte[] blob))
+            {
+                _hudView?.ShowToast("No recorded replay available yet.");
+                return;
+            }
+
+            if (_launchOptions != null)
+            {
+                _launchOptions.ClearMultiplayer();
+                _launchOptions.IsReplayMode = true;
+                _launchOptions.ReplayBlob = blob;
+                _launchOptions.SkipCountdown = true;
+            }
+
+            SceneManager.LoadScene(AppScenes.MatchFlat);
         }
 
         void HandlePlayerState(PlayerSnapshotState ps)
@@ -385,11 +699,108 @@ namespace Lanefront.App
         {
             _viewManager?.HandleSimEvent(in ev);
             _feed?.HandleSimEvent(in ev);
+            if (ev.Type == MatchEventType.MatchEnded)
+            {
+                if (!_isReplayMode && _activeRecording != null)
+                {
+                    LastMatchReplayStore.SaveLatest(_activeRecording);
+                }
+
+                if (_netMatchLink == null && !_isReplayMode && !_aiSentEndEmote)
+                {
+                    _aiSentEndEmote = true;
+                    _feed?.NotifyEmoteReceived(SimConstants.OwnerB, 0);
+                }
+            }
         }
 
         void HandleResetCameraRequested() => _orbitCamera?.ResetView();
-        void HandleBackToMenuRequested() => SceneManager.LoadScene(AppScenes.MainMenu);
+
+        void HandleBackToMenuRequested()
+        {
+            MultiplayerSessionController session = MultiplayerSessionController.ResolveOrCreate();
+            if (session != null && (_launchOptions.IsMultiplayer || session.ActiveMatchLink != null || session.State != LobbyState.Idle))
+            {
+                // Keep the room open so both players return cleanly to the same Multiplayer Room until they explicitly Leave Room.
+                session.ReturnToLobby(notifyPeer: true);
+            }
+
+            _launchOptions?.ClearMultiplayer();
+            SceneManager.LoadScene(AppScenes.MainMenu);
+        }
+
+        void HandleSessionRemoteMatchStarted(uint seedA, uint seedB, bool useArArena)
+        {
+            MultiplayerSessionController session = MultiplayerSessionController.ResolveOrCreate();
+            if (session == null)
+            {
+                return;
+            }
+
+            uint clientMask = _settings != null ? _settings.DeckMask : SimConstants.DefaultDeckMask;
+            session.CreateClientMatchLink(in _rules, seedA, seedB, clientMask);
+            if (_launchOptions != null)
+            {
+                _launchOptions.IsMultiplayer = true;
+                _launchOptions.IsHost = false;
+                _launchOptions.LocalPlayerSlot = SimConstants.OwnerB;
+                _launchOptions.UseArArena = useArArena;
+                _launchOptions.RoomCode = session.RoomCode;
+                _launchOptions.SeedA = seedA;
+                _launchOptions.SeedB = seedB;
+                _launchOptions.CustomDeckMask = clientMask;
+                _launchOptions.SkipCountdown = false;
+            }
+
+            SceneManager.LoadScene(useArArena ? AppScenes.MatchAr : AppScenes.MatchFlat);
+        }
+
+        void HandlePeerReturnedToLobby()
+        {
+            _hudView?.ShowToast("Opponent returned to the Room!");
+        }
+
+        void HandleOpponentPresenceChanged(bool connected, float graceRemainingSeconds)
+        {
+            if (_hudView == null)
+            {
+                return;
+            }
+
+            _hudView.ShowToast(
+                connected
+                    ? "Opponent reconnected!"
+                    : $"Opponent disconnected — Forfeit in {Mathf.CeilToInt(graceRemainingSeconds)}s");
+        }
+
+        void HandleRemoteArenaStatusChanged(bool locked, bool viaMarker)
+        {
+            if (_isArMode && locked && _sharedOrigin != null && _sharedOrigin.State != OriginState.Locked && _hudView != null)
+            {
+                _hudView.ShowToast(viaMarker
+                    ? "Opponent locked Battle Mat! Scan Mat or tap PLACE ARENA"
+                    : "Opponent placed Arena! Aim at table & tap PLACE ARENA");
+            }
+
+            RefreshArOriginOverlay();
+        }
+
         void HandleRenderScaleChanged(float scale) => _mapper?.SetRenderScale(scale);
+
+        void HandleArPinchScale(float scaleDelta)
+        {
+            if (!_isArMode || _mapper == null)
+            {
+                return;
+            }
+
+            float nextScale = Mathf.Clamp(_mapper.RenderScale + scaleDelta, 0.025f, 0.12f);
+            _mapper.SetRenderScale(nextScale);
+            if (_settings != null)
+            {
+                _settings.RenderScale = nextScale;
+            }
+        }
 
         void HandleReanchorRequested()
         {
@@ -398,10 +809,11 @@ namespace Lanefront.App
                 return;
             }
 
-            if (_feed != null && _feed.Phase != PresentationPhase.Ended && !_waitingForInitialLock)
+            if (_feed != null && _feed.Phase != PresentationPhase.Ended && !_waitingForInitialLock
+                && _matchLink != null && _matchLink.CanPauseLocally)
             {
                 _pausedByTrackingLoss = true;
-                _matchLink?.RequestPause(true);
+                _matchLink.RequestPause(true);
             }
 
             if (_battlefieldRoot != null)
@@ -428,7 +840,9 @@ namespace Lanefront.App
                     _battlefieldRoot.gameObject.SetActive(true);
                 }
 
-                _boardView?.SetArMatPassthrough(_surfacePlacer?.LockedViaMarker ?? false);
+                bool viaMarker = _surfacePlacer?.LockedViaMarker ?? false;
+                _boardView?.SetArMatPassthrough(viaMarker);
+                _netMatchLink?.NotifyLocalArenaStatus(true, viaMarker);
 
                 if (_waitingForInitialLock)
                 {
@@ -438,18 +852,19 @@ namespace Lanefront.App
                 else if (_pausedByTrackingLoss)
                 {
                     _pausedByTrackingLoss = false;
-                    if (_presenter == null || !_presenter.PauseMenuOpen)
+                    if ((_presenter == null || !_presenter.PauseMenuOpen) && _matchLink != null && _matchLink.CanPauseLocally)
                     {
-                        _matchLink?.RequestPause(false);
+                        _matchLink.RequestPause(false);
                     }
                 }
             }
             else if (!_waitingForInitialLock && state == OriginState.Lost)
             {
-                if (_feed != null && _feed.Phase != PresentationPhase.Ended)
+                // ASSUMPTION #27: Local AR relocalization pauses solo matches only; multiplayer continues cleanly without freezing the opponent.
+                if (_feed != null && _feed.Phase != PresentationPhase.Ended && _matchLink != null && _matchLink.CanPauseLocally)
                 {
                     _pausedByTrackingLoss = true;
-                    _matchLink?.RequestPause(true);
+                    _matchLink.RequestPause(true);
                 }
             }
             else if (_waitingForInitialLock && _battlefieldRoot != null)
@@ -478,6 +893,13 @@ namespace Lanefront.App
 
             bool locked = _sharedOrigin.State == OriginState.Locked;
             string status = _originStatus != null ? _originStatus.StatusMessage : "Point at Battle Mat or flat table";
+            if (!locked && _netMatchLink != null && _netMatchLink.RemoteArenaLocked)
+            {
+                status = _netMatchLink.RemoteArenaViaMarker
+                    ? "Opponent locked Battle Mat! Point at Mat or tap PLACE ARENA"
+                    : "Opponent placed Arena! Aim at your side of the table & tap PLACE ARENA";
+            }
+
             bool hasPlane = _surfacePlacer != null && _surfacePlacer.HasSurfaceCandidate;
             _lastPlaneCandidate = hasPlane;
             _hudView.SetArOriginOverlay(!locked, status, hasPlane);

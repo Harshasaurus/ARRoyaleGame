@@ -35,11 +35,13 @@ namespace Lanefront.Sim.Systems
                     return;
                 }
 
-                float hpA = world.Bases[SimConstants.OwnerA].Hp;
-                float hpB = world.Bases[SimConstants.OwnerB].Hp;
-                if (MathF.Abs(hpA - hpB) > 1e-4f)
+                world.GetTowerStandingsScore(SimConstants.OwnerA, out int towersA, out float hpA);
+                world.GetTowerStandingsScore(SimConstants.OwnerB, out int towersB, out float hpB);
+                if (towersA != towersB || MathF.Abs(hpA - hpB) > 1e-4f)
                 {
-                    byte winner = hpA > hpB ? SimConstants.OwnerA : SimConstants.OwnerB;
+                    byte winner = towersA != towersB
+                        ? (towersA > towersB ? SimConstants.OwnerA : SimConstants.OwnerB)
+                        : (hpA > hpB ? SimConstants.OwnerA : SimConstants.OwnerB);
                     world.EndMatch(winner, MatchEndReason.SuddenDeathDamage, events);
                     return;
                 }

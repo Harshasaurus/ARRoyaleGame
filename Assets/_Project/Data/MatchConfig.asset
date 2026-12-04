@@ -21,9 +21,9 @@ MonoBehaviour:
   EnergyStart: 5
   EnergyRegenNormal: 0.5
   EnergyRegenSurge: 1
-  LaneCount: 3
+  LaneCount: 2
   LaneLength: 16
-  LaneSpacing: 3
+  LaneSpacing: 5
   DeployZoneMinA: 1
   DeployZoneMaxA: 6
   DeployZoneMinB: 10
@@ -49,3 +49,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 4c1234952a496ac46abf302a81a2f986, type: 2}
   - {fileID: 11400000, guid: fb229e5c141616741a42af6fc44fa869, type: 2}
   - {fileID: 11400000, guid: c054317714a64324697fe41bba3daaf6, type: 2}
+  - {fileID: 11400000, guid: 07c0f8991a0eca144992929744bee91d, type: 2}
+  - {fileID: 11400000, guid: 214cc60bc016338409274b6c8f72ddcd, type: 2}
+  - {fileID: 11400000, guid: 0cc7afbbba2059e4e8f655a679706c74, type: 2}
+  - {fileID: 11400000, guid: ae2ab0b528c7ebc45bbc5e362c473a51, type: 2}

@@ -2,6 +2,7 @@ using System;
 using Lanefront.AR;
 using Lanefront.Core;
 using Lanefront.Data;
+using Lanefront.Presentation;
 using Lanefront.UI;
 using TMPro;
 using Unity.XR.CoreUtils;
@@ -69,6 +70,7 @@ namespace Lanefront.App.Editor
                 CaptureScenePreview("Assets/_Project/Scenes/Match_Flat.unity", System.IO.Path.Combine(outDir, "unity_match_flat.png"), showScanOverlay: false);
                 CaptureScenePreview("Assets/_Project/Scenes/Match_AR.unity", System.IO.Path.Combine(outDir, "unity_match_ar_scan.png"), showScanOverlay: true);
                 CaptureAnimationShowcase(System.IO.Path.Combine(outDir, "unity_ui_animations.png"));
+                CapturePartyLobbyPreview(System.IO.Path.Combine(outDir, "unity_party_lobby.png"));
 
                 EditorApplication.Exit(0);
             }
@@ -99,9 +101,9 @@ namespace Lanefront.App.Editor
                 hideFlags = HideFlags.HideAndDontSave
             };
 
-            // Tile Top-Left: Battle CTA press-squish + 8-Card Deck hover lift
+            // Tile Top-Left: Multiplayer CTA press-squish + 8-Card Deck hover lift
             PreparePreviewScene("Assets/_Project/Scenes/MainMenu.unity", false, out Camera cam, out Canvas canvas);
-            ApplyPressedVisual(canvas.transform.Find("RightActionColumn/PlayVsAiButton"));
+            ApplyPressedVisual(canvas.transform.Find("RightActionColumn/MultiplayerButton"));
             ApplyHoveredCardVisual(canvas.transform.Find("RightActionColumn/DeckFeatureCard"));
             ForceUpdateAllTmpMeshes(canvas);
             BlitTileAndDestroy(collage, 0, tileH, RenderCameraToTexture2D(cam, tileW, tileH));
@@ -138,6 +140,22 @@ namespace Lanefront.App.Editor
             System.IO.File.WriteAllBytes(pngPath, collage.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(collage);
             Debug.Log($"[M3ProjectSetup] Saved UI animation collage {pngPath}");
+        }
+
+        static void CapturePartyLobbyPreview(string pngPath)
+        {
+            PreparePreviewScene("Assets/_Project/Scenes/MainMenu.unity", false, out Camera cam, out Canvas canvas);
+            Transform partyModal = canvas.transform.Find("PartyModalBackdrop");
+            if (partyModal != null)
+            {
+                partyModal.gameObject.SetActive(true);
+            }
+
+            ForceUpdateAllTmpMeshes(canvas);
+            Texture2D tex = RenderCameraToTexture2D(cam, 1280, 720);
+            System.IO.File.WriteAllBytes(pngPath, tex.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(tex);
+            Debug.Log($"[M3ProjectSetup] Saved Party Lobby preview {pngPath}");
         }
 
         static void ForceUpdateAllTmpMeshes(Canvas canvas)
@@ -191,8 +209,31 @@ namespace Lanefront.App.Editor
                         var mapper = new Lanefront.Presentation.BattlefieldMapper(bfRoot.transform, in rules, 0.05f);
                         mapper.ApplyOriginPose(Pose.identity);
                         Lanefront.Presentation.ArenaBoardView.Create(bfRoot.transform, in rules, 0);
-                        Lanefront.Presentation.BaseView.Create(bfRoot.transform, 0, mapper.SimToLocal(1, 0f), rules.BaseRadius, font);
-                        Lanefront.Presentation.BaseView.Create(bfRoot.transform, 1, mapper.SimToLocal(1, rules.LaneLength), rules.BaseRadius, font);
+
+                        float sideOffset = Mathf.Min(Lanefront.Sim.SimConstants.SideTowerOffsetS, rules.LaneLength * 0.25f);
+                        float sideRad = rules.BaseRadius * Lanefront.Sim.SimConstants.SideTowerRadiusScale;
+                        byte rightLane = (byte)Mathf.Max(1, rules.LaneCount - 1);
+                        var kA = Lanefront.Presentation.BaseView.Create(bfRoot.transform, 0, mapper.SimToLocalKing(0f), rules.BaseRadius, font, Lanefront.Sim.SimConstants.KingLaneSentinel, true);
+                        var kB = Lanefront.Presentation.BaseView.Create(bfRoot.transform, 1, mapper.SimToLocalKing(rules.LaneLength), rules.BaseRadius, font, Lanefront.Sim.SimConstants.KingLaneSentinel, true);
+                        var lA = Lanefront.Presentation.BaseView.Create(bfRoot.transform, 0, mapper.SimToLocal(0, sideOffset), sideRad, font, 0, false);
+                        var rA = Lanefront.Presentation.BaseView.Create(bfRoot.transform, 0, mapper.SimToLocal(rightLane, sideOffset), sideRad, font, rightLane, false);
+                        var lB = Lanefront.Presentation.BaseView.Create(bfRoot.transform, 1, mapper.SimToLocal(0, rules.LaneLength - sideOffset), sideRad, font, 0, false);
+                        var rB = Lanefront.Presentation.BaseView.Create(bfRoot.transform, 1, mapper.SimToLocal(rightLane, rules.LaneLength - sideOffset), sideRad, font, rightLane, false);
+                        kA.UpdateBase(3000f, 3000f, 0f, cam != null ? cam.transform : null);
+                        kB.UpdateBase(3000f, 3000f, 0f, cam != null ? cam.transform : null);
+                        lA.UpdateBase(1500f, 1500f, 0f, cam != null ? cam.transform : null);
+                        rA.UpdateBase(1500f, 1500f, 0f, cam != null ? cam.transform : null);
+                        lB.UpdateBase(1500f, 1500f, 0f, cam != null ? cam.transform : null);
+                        rB.UpdateBase(1500f, 1500f, 0f, cam != null ? cam.transform : null);
+
+                        // Preview 2 sculpted 3D troop models right on Left & Right lanes
+                        var mA = Lanefront.Presentation.UnitView.CreatePreviewModel(bfRoot.transform, 0, 0, Color.white);
+                        mA.transform.localPosition = mapper.SimToLocal(0, 5.2f, 0f);
+                        mA.transform.localScale = Vector3.one * Lanefront.Presentation.UnitView.MiniatureScaleMultiplier;
+                        var mB = Lanefront.Presentation.UnitView.CreatePreviewModel(bfRoot.transform, 7, 1, Color.white);
+                        mB.transform.localPosition = mapper.SimToLocal(rightLane, 10.6f, 0f);
+                        mB.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+                        mB.transform.localScale = Vector3.one * Lanefront.Presentation.UnitView.MiniatureScaleMultiplier;
                     }
                 }
             }
@@ -373,6 +414,7 @@ namespace Lanefront.App.Editor
             var inputController = inputGo.AddComponent<MatchInputController>();
 
             MatchConfig config = AssetDatabase.LoadAssetAtPath<MatchConfig>(MatchConfigPath);
+            MatchAudioPack matchAudio = ClashMatchAudioGenerator.EnsureAudioPack();
             var installerGo = new GameObject("MatchInstaller");
             var installer = installerGo.AddComponent<MatchInstaller>();
             installer.ConfigureReferences(
@@ -387,6 +429,7 @@ namespace Lanefront.App.Editor
                 poolRoot,
                 font);
             installer.ConfigureArReferences(isArMode: true, torchCtrl, occlusionCtrl);
+            installer.ConfigureMatchAudio(matchAudio);
 
             arSessionGo.name = "AR Session";
             EditorSceneManager.SaveScene(scene, MatchArScenePath);
@@ -473,8 +516,8 @@ namespace Lanefront.App.Editor
             M2ProjectSetup.SetAnchorPosSize(torchIconGo.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(46f, 46f));
 
             Button placeTableBtn = M2ProjectSetup.CreateAnimatedButton(
-                "PlaceOnTableButton", scanRt, "TAP TABLE TO PLACE", skin.ButtonGold, Color.white, 26f, font, skin.MediumFontMat, UiAnimPreset.PrimaryCtaPulse);
-            M2ProjectSetup.SetAnchorPosSize(placeTableBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0f, 180f), new Vector2(440f, 76f));
+                "PlaceOnTableButton", scanRt, "PLACE ARENA ON TABLE", skin.ButtonGold, Color.white, 24f, font, skin.MediumFontMat, UiAnimPreset.PrimaryCtaPulse);
+            M2ProjectSetup.SetAnchorPosSize(placeTableBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0f, 180f), new Vector2(480f, 76f));
             placeTableBtn.gameObject.SetActive(false);
 
             GameObject statusCard = M2ProjectSetup.CreateBeveledPanel("ArScanStatusCard", scanRt, skin.PanelNavy, new Color(1f, 1f, 1f, 0.94f));
@@ -485,11 +528,37 @@ namespace Lanefront.App.Editor
             M2ProjectSetup.StretchFull(scanStatusLbl.rectTransform);
             scanOverlay.SetActive(false);
 
+            // Off-screen AR Battle Arena directional guide pill (auto-shows only when anchored arena is outside view).
+            GameObject guideGo = M2ProjectSetup.CreateBeveledPanel("ArArenaGuide", root, skin.PanelNavy, new Color(0.08f, 0.14f, 0.28f, 0.94f));
+            RectTransform guideRt = guideGo.GetComponent<RectTransform>();
+            M2ProjectSetup.SetAnchorPosSize(guideRt, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(340f, 68f));
+
+            var arrowRootGo = new GameObject("GuideArrowRoot", typeof(RectTransform));
+            arrowRootGo.transform.SetParent(guideGo.transform, false);
+            RectTransform guideArrowRt = arrowRootGo.GetComponent<RectTransform>();
+            M2ProjectSetup.SetAnchorPosSize(guideArrowRt, new Vector2(0f, 0.5f), new Vector2(38f, 0f), new Vector2(36f, 36f));
+            BuildChevronArm("ArmTop", guideArrowRt, -42f, new Vector2(2f, 6f), M2ProjectSetup.HexColor("#FFD22B"));
+            BuildChevronArm("ArmBot", guideArrowRt, 42f, new Vector2(2f, -6f), M2ProjectSetup.HexColor("#FFD22B"));
+
+            TMP_Text guideLbl = M2ProjectSetup.CreateLabel("GuideLabel", guideGo.transform, "ARENA  1.0m", 22f, FontStyles.Bold, TextAlignmentOptions.Left, M2ProjectSetup.HexColor("#FFD22B"), font, skin.MediumFontMat);
+            M2ProjectSetup.SetAnchorPosSize(guideLbl.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(28f, 0f), new Vector2(246f, 44f));
+            guideGo.SetActive(false);
+
             hudView.AssignArReferences(
                 torchBtn, torchBg, torchLbl, reanchorBtn,
                 scanOverlay, scanStatusLbl, placeTableBtn,
                 scanTorchBtn, scanTorchBg, scanMenuBtn,
-                occlusionBtn, occlusionLbl, scaleDownBtn, scaleUpBtn, scaleValLbl);
+                occlusionBtn, occlusionLbl, scaleDownBtn, scaleUpBtn, scaleValLbl,
+                guideGo, guideRt, guideArrowRt, guideLbl);
+        }
+
+        static void BuildChevronArm(string name, Transform parent, float zDeg, Vector2 offset, Color color)
+        {
+            GameObject arm = M2ProjectSetup.CreatePanel(name, parent, new Vector2(20f, 6f), color);
+            RectTransform rt = arm.GetComponent<RectTransform>();
+            M2ProjectSetup.SetAnchorPosSize(rt, new Vector2(0.5f, 0.5f), offset, new Vector2(20f, 6f));
+            rt.localRotation = Quaternion.Euler(0f, 0f, zDeg);
+            arm.GetComponent<Image>().raycastTarget = false;
         }
 
         static void BuildScanReticleCorners(RectTransform parent)

@@ -16,6 +16,13 @@ namespace Lanefront.Presentation
         bool _highlightActive;
         int _hoveredLane = -1;
         bool _hoveredValid;
+        float _laneLength = 16f;
+        byte _localPlayerSlot;
+        float _baseZoneMin = 1f;
+        float _baseZoneMax = 6f;
+        int _rightLaneIndex = 1;
+        bool _pocketLeftOpen;
+        bool _pocketRightOpen;
 
         static readonly Color IdleZoneColor = new Color(0.18f, 0.62f, 1.0f, 0.20f);
         static readonly Color ValidZoneColor = new Color(0.22f, 0.94f, 0.45f, 0.44f);
@@ -38,6 +45,13 @@ namespace Lanefront.Presentation
         {
             _block = new MaterialPropertyBlock();
             _baseWoodTint = MiniVisualMaterials.WoodColor;
+            _laneLength = rules.LaneLength;
+            _localPlayerSlot = localPlayerSlot;
+            _baseZoneMin = localPlayerSlot == SimConstants.OwnerA ? rules.DeployZoneMinA : rules.DeployZoneMinB;
+            _baseZoneMax = localPlayerSlot == SimConstants.OwnerA ? rules.DeployZoneMaxA : rules.DeployZoneMaxB;
+            _rightLaneIndex = Mathf.Max(1, rules.LaneCount - 1);
+            _pocketLeftOpen = false;
+            _pocketRightOpen = false;
 
             Material opaqueLit = MiniVisualMaterials.GetSharedOpaqueLit();
             Material transparent = MiniVisualMaterials.GetSharedTransparent();
@@ -109,6 +123,49 @@ namespace Lanefront.Presentation
                 _deployHighlightRenderers[lane] = r;
                 quad.SetActive(false);
             }
+        }
+
+        /// <summary>Updates Left/Right lane deploy highlight quads dynamically when Pocket Deploy unlocks.</summary>
+        public void UpdatePocketDeployState(bool openLeftLane, bool openRightLane)
+        {
+            if (_pocketLeftOpen == openLeftLane && _pocketRightOpen == openRightLane)
+            {
+                return;
+            }
+
+            _pocketLeftOpen = openLeftLane;
+            _pocketRightOpen = openRightLane;
+            ApplyLaneZoneGeometry(0, openLeftLane);
+            ApplyLaneZoneGeometry(_rightLaneIndex, openRightLane);
+        }
+
+        void ApplyLaneZoneGeometry(int lane, bool pocketOpen)
+        {
+            Renderer r = lane >= 0 && lane < _deployHighlightRenderers.Length ? _deployHighlightRenderers[lane] : null;
+            if (r == null)
+            {
+                return;
+            }
+
+            float minS = _baseZoneMin;
+            float maxS = _baseZoneMax;
+            if (pocketOpen)
+            {
+                if (_localPlayerSlot == SimConstants.OwnerA)
+                {
+                    maxS = Mathf.Min(_laneLength - 0.5f, _baseZoneMax + SimConstants.PocketDeployExtensionS);
+                }
+                else
+                {
+                    minS = Mathf.Max(0.5f, _baseZoneMin - SimConstants.PocketDeployExtensionS);
+                }
+            }
+
+            float centerS = (minS + maxS) * 0.5f;
+            float span = Mathf.Max(0.5f, maxS - minS);
+            Vector3 p = r.transform.localPosition;
+            r.transform.localPosition = new Vector3(p.x, p.y, centerS - _laneLength * 0.5f);
+            r.transform.localScale = new Vector3(1.65f, span, 1f);
         }
 
         /// <summary>Updates deploy-zone lane highlights when a card is selected/dragged or idle.</summary>

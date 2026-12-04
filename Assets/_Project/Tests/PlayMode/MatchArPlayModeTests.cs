@@ -142,6 +142,71 @@ namespace Lanefront.Tests.PlayMode
             Assert.IsTrue(installer.HudView.IsArScanVisible);
         }
 
+        [UnityTest]
+        public IEnumerator MatchAr_WayfinderGuide_ShowsAndPointsWhenLookingAway_HidesWhenLookingAtArena()
+        {
+            MatchInstaller installer = null;
+            SharedOriginAnchor origin = null;
+            yield return LoadMatchArCoroutine((inst, orig) =>
+            {
+                installer = inst;
+                origin = orig;
+            });
+
+            var tablePose = new Pose(new Vector3(0f, 0f, 1.0f), Quaternion.identity);
+            origin.ForceStateForTest(OriginState.Locked, tablePose, viaMarker: false);
+
+            Camera cam = Camera.main;
+            Assert.IsNotNull(cam);
+            cam.transform.SetPositionAndRotation(new Vector3(0f, 0.55f, 0f), Quaternion.LookRotation(tablePose.position - new Vector3(0f, 0.55f, 0f)));
+            yield return null;
+            yield return null;
+
+            Assert.IsFalse(installer.HudView.IsArGuideVisible, "Wayfinder must stay hidden while looking directly at the anchored arena.");
+
+            // Turn camera 180 degrees away from the arena -> wayfinder must appear and display distance + turn prompt
+            cam.transform.rotation = Quaternion.LookRotation(Vector3.back, Vector3.up);
+            yield return null;
+            yield return null;
+
+            Assert.IsTrue(installer.HudView.IsArGuideVisible, "Wayfinder must guide player when arena is out of camera view.");
+            Assert.IsTrue(installer.HudView.ArGuideText.Contains("ARENA"), "Wayfinder label should guide toward arena: " + installer.HudView.ArGuideText);
+        }
+
+        [UnityTest]
+        public IEnumerator MatchAr_PinchZoom_ScalesWithoutRotatingOrMovingAnchor()
+        {
+            MatchInstaller installer = null;
+            SharedOriginAnchor origin = null;
+            yield return LoadMatchArCoroutine((inst, orig) =>
+            {
+                installer = inst;
+                origin = orig;
+            });
+
+            var tablePose = new Pose(new Vector3(0.25f, 0.70f, 0.85f), Quaternion.identity);
+            origin.ForceStateForTest(OriginState.Locked, tablePose, viaMarker: false);
+            yield return null;
+
+            MatchInputController input = UnityEngine.Object.FindFirstObjectByType<MatchInputController>();
+            Assert.IsNotNull(input);
+
+            float initialScale = installer.Mapper.RenderScale;
+            Quaternion initialRot = origin.BattlefieldPose.rotation;
+
+            input.ApplyPinchZoomGesture(0.5f);
+            input.ApplyRotateYawGesture(45f);
+            yield return null;
+
+            Assert.Greater(installer.Mapper.RenderScale, initialScale, "Pinch out in AR must scale arena bigger.");
+            Assert.Less(Quaternion.Angle(initialRot, origin.BattlefieldPose.rotation), 0.01f, "Rotation must be disabled in AR mode.");
+            Assert.AreEqual(0f, Vector3.Distance(tablePose.position, origin.BattlefieldPose.position), 1e-4f, "AR anchor position must stay fixed.");
+
+            input.ApplyPinchZoomGesture(-0.8f);
+            yield return null;
+            Assert.Less(installer.Mapper.RenderScale, initialScale, "Pinch in in AR must scale arena smaller.");
+        }
+
         static IEnumerator LoadMatchArCoroutine(Action<MatchInstaller, SharedOriginAnchor> onReady)
         {
             AsyncOperation op = SceneManager.LoadSceneAsync(AppScenes.MatchAr);

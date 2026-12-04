@@ -39,8 +39,15 @@ namespace Lanefront.Sim.Systems
                 }
             }
 
-            TryFireBaseTurret(world, in rules, 0, events);
-            TryFireBaseTurret(world, in rules, 1, events);
+            TryFireTowerTurret(world, in rules, ref world.Bases[0], events);
+            TryFireTowerTurret(world, in rules, ref world.Bases[1], events);
+            for (int t = 0; t < world.SideTowers.Length; t++)
+            {
+                if (world.SideTowers[t].Hp > 0f)
+                {
+                    TryFireTowerTurret(world, in rules, ref world.SideTowers[t], events);
+                }
+            }
         }
 
         static void TryHealAlly(SimWorld world, UnitStore units, int menderSlot, in UnitStats stats, IEventSink events)
@@ -92,8 +99,16 @@ namespace Lanefront.Sim.Systems
 
             if (targetId == SimConstants.BaseTargetSentinel)
             {
-                int enemyBaseIdx = units.Owner[slot] == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
-                world.Bases[enemyBaseIdx].DamageDelta += dmg;
+                world.TryGetActiveLaneTarget(units.Owner[slot], units.Lane[slot], out float targetS, out _, out int sideIdx);
+                if (sideIdx >= 0)
+                {
+                    world.SideTowers[sideIdx].DamageDelta += dmg;
+                }
+                else
+                {
+                    int enemyBaseIdx = units.Owner[slot] == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
+                    world.Bases[enemyBaseIdx].DamageDelta += dmg;
+                }
 
                 events.OnEvent(new MatchEvent(
                     MatchEventType.UnitAttacked,
@@ -101,10 +116,10 @@ namespace Lanefront.Sim.Systems
                     units.Owner[slot],
                     stats.Id,
                     units.Lane[slot],
-                    0,
+                    (byte)(sideIdx < 0 ? 1 : 0),
                     units.UnitId[slot],
                     SimConstants.BaseTargetSentinel,
-                    world.Bases[enemyBaseIdx].PosS,
+                    targetS,
                     dmg));
                 return;
             }
@@ -159,9 +174,8 @@ namespace Lanefront.Sim.Systems
             }
         }
 
-        static void TryFireBaseTurret(SimWorld world, in MatchRules rules, int baseIdx, IEventSink events)
+        static void TryFireTowerTurret(SimWorld world, in MatchRules rules, ref BaseData baseData, IEventSink events)
         {
-            ref BaseData baseData = ref world.Bases[baseIdx];
             if (baseData.TargetId == SimConstants.NoTarget || baseData.TurretCooldown > 1e-5f)
             {
                 return;
@@ -180,7 +194,7 @@ namespace Lanefront.Sim.Systems
                 MatchEventType.UnitAttacked,
                 world.Tick,
                 baseData.Owner,
-                0,
+                baseData.Lane,
                 world.Units.Lane[targetSlot],
                 0,
                 SimConstants.BaseAttackerSentinel,

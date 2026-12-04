@@ -145,82 +145,72 @@ namespace Lanefront.App.Editor
             GameObject crestPill = CreateBeveledPanel("BrandPill", topRt, Skin.PanelNavy);
             SetAnchorPosSize(crestPill.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(226f, 0f), new Vector2(452f, 84f));
             GameObject shieldBox = CreateBeveledPanel("CrestIconBox", crestPill.transform, Skin.ButtonBlue);
-            SetAnchorPosSize(shieldBox.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(46f, 0f), new Vector2(58f, 58f));
-            AddIconChild(shieldBox.transform, Skin.IconShield, 38f);
+            SetAnchorPosSize(shieldBox.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(46f, 0f), new Vector2(64f, 64f));
+            AddIconChild(shieldBox.transform, Skin.IconShield, 52f);
 
             TMP_Text title = CreateLabel("TitleLabel", crestPill.transform, "ARRoyale", 28f, FontStyles.Bold, TextAlignmentOptions.Left, Color.white, font, Skin.MediumFontMat);
-            SetAnchorPosSize(title.rectTransform, new Vector2(0f, 0.68f), new Vector2(262f, 0f), new Vector2(345f, 36f));
-            TMP_Text subtitle = CreateLabel("SubtitleLabel", crestPill.transform, "Tabletop AR Arena · 3 Lanes", 20f, FontStyles.Bold, TextAlignmentOptions.Left, HexColor("#7EC8FF"), font, null);
-            SetAnchorPosSize(subtitle.rectTransform, new Vector2(0f, 0.28f), new Vector2(262f, 0f), new Vector2(345f, 28f));
+            SetAnchorPosSize(title.rectTransform, new Vector2(0f, 0.68f), new Vector2(266f, 0f), new Vector2(345f, 36f));
+            TMP_Text subtitle = CreateLabel("SubtitleLabel", crestPill.transform, "Tabletop AR Arena · 2 Lanes", 20f, FontStyles.Bold, TextAlignmentOptions.Left, HexColor("#7EC8FF"), font, null);
+            SetAnchorPosSize(subtitle.rectTransform, new Vector2(0f, 0.28f), new Vector2(266f, 0f), new Vector2(345f, 28f));
 
-            // Center Gold-Bordered Mat Ribbon (exact width & gold border matching Image 1)
-            Button matRibbonBtn = CreateAnimatedButton("MatRibbonButton", topRt, "", Skin.RibbonGold, Color.white, 20f, font, null, UiAnimPreset.ButtonPress);
-            SetAnchorPosSize(matRibbonBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(55f, 0f), new Vector2(735f, 64f));
-            GameObject matTag = CreateBeveledPanel("MatTag", matRibbonBtn.transform, Skin.ButtonGold);
-            SetAnchorPosSize(matTag.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(70f, 0f), new Vector2(108f, 38f));
-            TMP_Text matTagLbl = CreateLabel("MatTagLbl", matTag.transform, "MAT A4", 18f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#2E1900"), font, null);
-            StretchFull(matTagLbl.rectTransform);
-            TMP_Text matTxt = CreateLabel("MatBannerText", matRibbonBtn.transform, "Battle Mat Ready — Tap to Scan Table", 22f, FontStyles.Bold, TextAlignmentOptions.Left, Color.white, font, Skin.MediumFontMat);
-            SetAnchorPosSize(matTxt.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(58f, 0f), new Vector2(560f, 40f));
+            // Top-right Settings gear button + TopBar Watch Replay button (clean single entry points; no duplicates)
+            Button replayBtn = CreateAnimatedButton("ReplayButton", topRt, "REPLAY", Skin.ButtonNavy, HexColor("#FFD22B"), 21f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(replayBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(-156f, 0f), new Vector2(168f, 66f));
+            Button settingsBtn = CreateIconSquareButton("SettingsButton", topRt, Skin.ButtonNavy, Skin.IconGear, new Vector2(-20f, 0f), 76f);
 
-            Button partyTopBtn = CreateIconSquareButton("PartyTopButton", topRt, Skin.ButtonNavy, Skin.IconParty, new Vector2(-104f, 0f), 72f);
-            Button settingsBtn = CreateIconSquareButton("SettingsButton", topRt, Skin.ButtonNavy, Skin.IconMenu, new Vector2(-20f, 0f), 72f);
-
-            // 3. Centerpiece: Balanced 2-Column Composition Matching Image 1 Exact Alignment
+            // 3. Centerpiece: Balanced 2-Column Composition (centered vertically with zero bottom-dock clutter)
             GameObject dioramaCard = CreateBeveledPanel("ArenaShowcasePanel", root, Skin.PanelNavy);
-            SetAnchorPosSize(dioramaCard.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(-435f, 28f), new Vector2(820f, 540f));
+            SetAnchorPosSize(dioramaCard.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(-435f, -18f), new Vector2(820f, 540f));
             BuildMiniMenuDiorama(dioramaCard.transform, font);
 
             GameObject rightCol = CreatePanel("RightActionColumn", root, Vector2.zero, Color.clear);
             RectTransform actRt = rightCol.GetComponent<RectTransform>();
-            SetAnchorPosSize(actRt, new Vector2(0.5f, 0.5f), new Vector2(445f, 28f), new Vector2(830f, 540f));
+            SetAnchorPosSize(actRt, new Vector2(0.5f, 0.5f), new Vector2(445f, -18f), new Vector2(830f, 540f));
             rightCol.GetComponent<Image>().raycastTarget = false;
 
-            // Row 1: Primary Gold "Battle" + Sky-Blue "AR Duel!" (crisp SDF thick-outlined display typography + pulse anim)
-            Button playAiBtn = CreateAnimatedButton("PlayVsAiButton", actRt, "", Skin.ButtonGold, Color.white, 52f, font, Skin.DisplayFontMat, UiAnimPreset.PrimaryCtaPulse, 0f);
-            SetAnchorPosSize(playAiBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(-208f, 88f), new Vector2(396f, 180f));
-            TMP_Text playTitle = CreateLabel("Label", playAiBtn.transform, "Battle", 56f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, Skin.DisplayFontMat);
-            SetAnchorPosSize(playTitle.rectTransform, new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(360f, 76f));
-            TMP_Text playSub = CreateLabel("PlaySub", playAiBtn.transform, "Play vs AI (Flat 3D)", 22f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#5B2E00"), font, null);
-            SetAnchorPosSize(playSub.rectTransform, new Vector2(0.5f, 0.22f), Vector2.zero, new Vector2(360f, 34f));
+            // Row 1: Primary Gold "Multiplayer" + Sky-Blue "AR Duel!" with dedicated glossy icons
+            Button multiplayerBtn = CreateAnimatedButton("MultiplayerButton", actRt, "", Skin.ButtonGold, Color.white, 44f, font, Skin.DisplayFontMat, UiAnimPreset.PrimaryCtaPulse, 0f);
+            SetAnchorPosSize(multiplayerBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(-208f, 94f), new Vector2(396f, 180f));
+            AddIconAt(multiplayerBtn.transform, Skin.IconParty, new Vector2(-124f, 18f), 74f);
+            TMP_Text mpTitle = CreateLabel("Label", multiplayerBtn.transform, "Multiplayer", 38f, FontStyles.Bold, TextAlignmentOptions.Left, Color.white, font, Skin.DisplayFontMat);
+            SetAnchorPosSize(mpTitle.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(56f, 20f), new Vector2(252f, 70f));
+            TMP_Text mpSub = CreateLabel("MultiplayerSub", multiplayerBtn.transform, "2-Player Wi-Fi & AR", 22f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#5B2E00"), font, null);
+            SetAnchorPosSize(mpSub.rectTransform, new Vector2(0.5f, 0.21f), Vector2.zero, new Vector2(360f, 34f));
 
             Button arBtn = CreateAnimatedButton("OpenMatchArButton", actRt, "", Skin.ButtonBlue, Color.white, 52f, font, Skin.DisplayFontMat, UiAnimPreset.PrimaryCtaPulse, 1.5f);
-            SetAnchorPosSize(arBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(208f, 88f), new Vector2(396f, 180f));
-            TMP_Text arTitle = CreateLabel("Label", arBtn.transform, "AR Duel!", 54f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, Skin.DisplayFontMat);
-            SetAnchorPosSize(arTitle.rectTransform, new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(360f, 76f));
+            SetAnchorPosSize(arBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(208f, 94f), new Vector2(396f, 180f));
+            AddIconAt(arBtn.transform, Skin.IconArDuel ?? Skin.IconShield, new Vector2(-116f, 18f), 78f);
+            TMP_Text arTitle = CreateLabel("Label", arBtn.transform, "AR Duel!", 43f, FontStyles.Bold, TextAlignmentOptions.Left, Color.white, font, Skin.DisplayFontMat);
+            SetAnchorPosSize(arTitle.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(54f, 20f), new Vector2(238f, 70f));
             TMP_Text arSub = CreateLabel("ArSub", arBtn.transform, "Tabletop AR Camera", 22f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#032D5E"), font, null);
-            SetAnchorPosSize(arSub.rectTransform, new Vector2(0.5f, 0.22f), Vector2.zero, new Vector2(360f, 34f));
+            SetAnchorPosSize(arSub.rectTransform, new Vector2(0.5f, 0.21f), Vector2.zero, new Vector2(360f, 34f));
 
-            // Row 2: Exact 3 Semi-Transparent Cyan-Bordered Feature Cards
-            Button deckCardBtn = CreateFeatureSlotCard("DeckFeatureCard", actRt, new Vector2(-276f, -110f), Skin.IconCards, "8-Card Deck", "3.75 Avg", font);
-            Button matCardBtn = CreateFeatureSlotCard("MatFeatureCard", actRt, new Vector2(0f, -110f), Skin.IconDoc, "Battle Mat", "Print A4 PDF", font);
-            Button howToBtn = CreateFeatureSlotCard("HowToPlayButton", actRt, new Vector2(276f, -110f), Skin.IconTutorial, "Tutorial", "5-Step Guide", font);
+            // Row 2: 3 Clean Non-Duplicate Feature Cards (Battle vs AI | 8-Card Deck | Tutorial)
+            Button playAiBtn = CreateFeatureSlotCard("PlayVsAiButton", actRt, new Vector2(-276f, -104f), Skin.IconSwords, "Battle vs AI", "Solo Flat 3D", font);
+            Button deckCardBtn = CreateFeatureSlotCard("DeckFeatureCard", actRt, new Vector2(0f, -104f), Skin.IconCards, "8-Card Deck", "3.75 Avg", font);
+            Button howToBtn = CreateFeatureSlotCard("HowToPlayButton", actRt, new Vector2(276f, -104f), Skin.IconTutorial, "Tutorial", "5-Step Guide", font);
 
-            // 4. Bottom Metallic Slate 5-Tab Navigation Dock
-            GameObject dock = CreateBeveledPanel("BottomSlateDock", root, Skin.DockBar);
-            RectTransform dockRt = dock.GetComponent<RectTransform>();
-            dockRt.anchorMin = new Vector2(0f, 0f);
-            dockRt.anchorMax = new Vector2(1f, 0f);
-            dockRt.pivot = new Vector2(0.5f, 0f);
-            dockRt.anchoredPosition = Vector2.zero;
-            dockRt.sizeDelta = new Vector2(0f, 112f);
-
-            Button matDockBtn = CreateDockTabButton("DockTab_Mat", dockRt, 0.00f, 0.19f, Skin.IconDoc, "Mat", false, font);
-            AddDockDivider(dockRt, 0.19f);
-            Button cardsDockBtn = CreateDockTabButton("DockTab_Cards", dockRt, 0.19f, 0.375f, Skin.IconCards, "Cards", false, font);
-            Button battleDockBtn = CreateDockTabButton("DockTab_Battle", dockRt, 0.375f, 0.625f, Skin.IconSwords, "Battle", true, font);
-            Button partyDockBtn = CreateDockTabButton("DockTab_Party", dockRt, 0.625f, 0.81f, Skin.IconShield, "Party", false, font);
-            AddDockDivider(dockRt, 0.81f);
-            Button settingsDockBtn = CreateDockTabButton("DockTab_Settings", dockRt, 0.81f, 1.00f, Skin.IconGear, "Settings", false, font);
-
-            // 5. Modals (Settings also houses AI Difficulty + SFX Volume so Home Screen stays clean and 1-to-1 with Image 1!)
+            // 5. Modals (Settings also houses AI Difficulty + SFX Volume so Home Screen stays clean and duplicate-free!)
             BuildMenuSettingsModal(root, font,
                 out GameObject settingsModal, out Button diffBtn, out TMP_Text diffLabel,
                 out Slider sfxSlider, out TMP_Text sfxLbl,
                 out Slider scaleSlider, out TMP_Text scaleLbl, out Toggle leftToggle, out Toggle shadowsToggle, out Button settingsCloseBtn);
             BuildHowToPlayModal(root, font, out GameObject howToModal, out Button howToCloseBtn);
-            BuildDeckShowcaseModal(root, font, out GameObject deckModal, out Button deckCloseBtn);
-            BuildPartyInfoModal(root, font, out GameObject partyModal, out Button partyCloseBtn);
+            BuildDeckShowcaseModal(root, font, out GameObject deckModal, out Button deckCloseBtn,
+                out TMP_Text deckHdrLbl, out Button[] deckCardButtons, out Image[] deckCardFrames, out GameObject[] deckCardBadges);
+            BuildPartyInfoModal(
+                root, font,
+                out GameObject partyModal, out Button partyCloseBtn,
+                out TMP_Text partyStatusLabel, out TMP_Text partyRoomCodeLabel,
+                out Button partyArenaToggleBtn, out TMP_Text partyArenaToggleLbl,
+                out Button partyHostBtn, out Button partyStartDuelBtn,
+                out TMP_InputField partyJoinInput, out Button partyJoinBtn, out Button partyLeaveBtn,
+                out Button partyRefreshBtn, out GameObject partyRoomsSection, out TMP_Text partyRoomsEmptyLbl,
+                out Button[] partyRoomBtns, out TMP_Text[] partyRoomLbls);
+
+            TMP_Text deckFeatureSubLbl = deckCardBtn != null && deckCardBtn.transform.Find("Subtitle") != null
+                ? deckCardBtn.transform.Find("Subtitle").GetComponent<TMP_Text>()
+                : null;
 
             var view = canvas.gameObject.AddComponent<MainMenuView>();
             view.AssignGeneratedReferences(
@@ -228,12 +218,20 @@ namespace Lanefront.App.Editor
                 settingsModal, scaleSlider, scaleLbl, leftToggle, shadowsToggle, settingsCloseBtn,
                 howToModal, howToCloseBtn);
             view.AssignDockAndModalReferences(
-                matRibbonBtn, matCardBtn, matDockBtn, deckCardBtn, cardsDockBtn, battleDockBtn,
-                partyTopBtn, partyDockBtn, settingsDockBtn, deckModal, deckCloseBtn, partyModal, partyCloseBtn);
+                null, null, null, deckCardBtn, null, null,
+                multiplayerBtn, null, null, deckModal, deckCloseBtn, partyModal, partyCloseBtn);
+            view.AssignDeckBuilderReferences(
+                replayBtn, deckHdrLbl, deckFeatureSubLbl, deckCardButtons, deckCardFrames, deckCardBadges);
+            view.AssignPartyLobbyReferences(
+                partyStatusLabel, partyRoomCodeLabel, partyArenaToggleBtn, partyArenaToggleLbl,
+                partyHostBtn, partyStartDuelBtn, partyJoinInput, partyJoinBtn, partyLeaveBtn);
+            view.AssignPartyRoomListReferences(
+                partyRefreshBtn, partyRoomsSection, partyRoomsEmptyLbl, partyRoomBtns, partyRoomLbls);
             view.AssignAudioReferences(AudioPack, sfxSlider, sfxLbl);
 
             var controller = new GameObject("MainMenuController").AddComponent<MainMenuController>();
             AssignField(controller, "_view", view);
+            AssignField(controller, "_matchConfig", AssetDatabase.LoadAssetAtPath<MatchConfig>(MatchConfigPath));
 
             EditorSceneManager.SaveScene(scene, scenePath);
         }
@@ -244,14 +242,14 @@ namespace Lanefront.App.Editor
             SetAnchorPosSize(go.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), anchoredRightOffset, new Vector2(size, size));
             var btn = go.AddComponent<Button>();
             go.AddComponent<UiInteractiveAnimator>().Configure(UiAnimPreset.ButtonPress);
-            AddIconChild(go.transform, icon, size * 0.56f);
+            AddIconChild(go.transform, icon, size * 0.72f);
             return btn;
         }
 
-        static Button CreateFeatureSlotCard(string name, RectTransform parent, Vector2 offset, Sprite icon, string titleText, string subText, TMP_FontAsset font)
+        static Button CreateFeatureSlotCard(string name, RectTransform parent, Vector2 offset, Sprite icon, string titleText, string subText, TMP_FontAsset font, float width = 262f)
         {
             GameObject go = CreateBeveledPanel(name, parent, Skin.FeatureCard);
-            SetAnchorPosSize(go.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), offset, new Vector2(262f, 162f));
+            SetAnchorPosSize(go.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), offset, new Vector2(width, 162f));
             var btn = go.AddComponent<Button>();
             go.AddComponent<UiInteractiveAnimator>().Configure(UiAnimPreset.FeatureCardHover);
 
@@ -261,13 +259,13 @@ namespace Lanefront.App.Editor
             iconImg.sprite = icon;
             iconImg.preserveAspect = true;
             iconImg.raycastTarget = false;
-            SetAnchorPosSize(iconGo.GetComponent<RectTransform>(), new Vector2(0.5f, 0.71f), Vector2.zero, new Vector2(48f, 48f));
+            SetAnchorPosSize(iconGo.GetComponent<RectTransform>(), new Vector2(0.5f, 0.67f), Vector2.zero, new Vector2(68f, 68f));
 
-            TMP_Text tLbl = CreateLabel("Title", go.transform, titleText, 23f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, Skin.MediumFontMat);
-            SetAnchorPosSize(tLbl.rectTransform, new Vector2(0.5f, 0.37f), Vector2.zero, new Vector2(240f, 34f));
+            TMP_Text tLbl = CreateLabel("Title", go.transform, titleText, 24f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, Skin.MediumFontMat);
+            SetAnchorPosSize(tLbl.rectTransform, new Vector2(0.5f, 0.30f), Vector2.zero, new Vector2(width - 22f, 34f));
 
             TMP_Text sLbl = CreateLabel("Subtitle", go.transform, subText, 19f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#8ECBFF"), font, null);
-            SetAnchorPosSize(sLbl.rectTransform, new Vector2(0.5f, 0.16f), Vector2.zero, new Vector2(240f, 28f));
+            SetAnchorPosSize(sLbl.rectTransform, new Vector2(0.5f, 0.12f), Vector2.zero, new Vector2(width - 22f, 28f));
             return btn;
         }
 
@@ -292,7 +290,7 @@ namespace Lanefront.App.Editor
             iconImg.sprite = icon;
             iconImg.preserveAspect = true;
             iconImg.raycastTarget = false;
-            SetAnchorPosSize(iconGo.GetComponent<RectTransform>(), new Vector2(0.5f, 0.65f), Vector2.zero, new Vector2(isActive ? 54f : 42f, isActive ? 54f : 42f));
+            SetAnchorPosSize(iconGo.GetComponent<RectTransform>(), new Vector2(0.5f, 0.65f), Vector2.zero, new Vector2(isActive ? 62f : 50f, isActive ? 62f : 50f));
             if (isActive)
             {
                 iconGo.AddComponent<UiInteractiveAnimator>().Configure(UiAnimPreset.IdleFloat, 0.5f);
@@ -316,13 +314,18 @@ namespace Lanefront.App.Editor
 
         static void AddIconChild(Transform parent, Sprite sprite, float size)
         {
+            AddIconAt(parent, sprite, Vector2.zero, size);
+        }
+
+        static void AddIconAt(Transform parent, Sprite sprite, Vector2 pos, float size)
+        {
             var go = new GameObject("Icon", typeof(RectTransform), typeof(Image));
             go.transform.SetParent(parent, false);
             Image img = go.GetComponent<Image>();
             img.sprite = sprite;
             img.preserveAspect = true;
             img.raycastTarget = false;
-            SetAnchorPosSize(go.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(size, size));
+            SetAnchorPosSize(go.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), pos, new Vector2(size, size));
         }
 
         static void BuildMatchFlatScene(string scenePath, TMP_FontAsset font)
@@ -373,6 +376,7 @@ namespace Lanefront.App.Editor
             var inputController = inputGo.AddComponent<MatchInputController>();
 
             MatchConfig config = AssetDatabase.LoadAssetAtPath<MatchConfig>(MatchConfigPath);
+            MatchAudioPack matchAudio = ClashMatchAudioGenerator.EnsureAudioPack();
             var installerGo = new GameObject("MatchInstaller");
             var installer = installerGo.AddComponent<MatchInstaller>();
             installer.ConfigureReferences(
@@ -386,6 +390,7 @@ namespace Lanefront.App.Editor
                 battlefieldRoot,
                 poolRoot,
                 font);
+            installer.ConfigureMatchAudio(matchAudio);
 
             EditorSceneManager.SaveScene(scene, scenePath);
         }
@@ -407,13 +412,22 @@ namespace Lanefront.App.Editor
             Button pauseBtn = CreateAnimatedButton("PauseButton", topRt, "||", Skin.ButtonNavy, Color.white, 28f, font, Skin.MediumFontMat);
             SetAnchorPosSize(pauseBtn.GetComponent<RectTransform>(), new Vector2(0f, 0.5f), new Vector2(56f, 0f), new Vector2(74f, 66f));
 
-            CreateBaseBarWidget("EnemyBaseBar", topRt, new Vector2(0f, 0.5f), new Vector2(285f, 0f), new Vector2(350f, 48f),
-                "ENEMY", MiniVisualMaterials.TeamBColor, font, out Image enemyFill, out TMP_Text enemyHpLbl);
+            CreateBaseBarWidget("EnemyBaseBar", topRt, new Vector2(0f, 0.5f), new Vector2(238f, 0f), new Vector2(268f, 48f),
+                "KING", MiniVisualMaterials.TeamBColor, font, out Image enemyFill, out TMP_Text enemyHpLbl);
+            CreateMiniTowerBarWidget("EnemyLeftTowerBar", topRt, new Vector2(0f, 0.5f), new Vector2(448f, 0f), new Vector2(138f, 42f),
+                "L 1500", MiniVisualMaterials.TeamBColor, font, out Image enemyLeftFill, out TMP_Text enemyLeftLbl);
+            CreateMiniTowerBarWidget("EnemyRightTowerBar", topRt, new Vector2(0f, 0.5f), new Vector2(594f, 0f), new Vector2(138f, 42f),
+                "R 1500", MiniVisualMaterials.TeamBColor, font, out Image enemyRightFill, out TMP_Text enemyRightLbl);
 
             GameObject timerBox = CreateBeveledPanel("TimerPill", topRt, Skin.PanelNavy);
-            SetAnchorPosSize(timerBox.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(204f, 68f));
-            TMP_Text timerLbl = CreateLabel("TimerLabel", timerBox.transform, "03:00", 36f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, Skin.MediumFontMat);
+            SetAnchorPosSize(timerBox.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, 12f), new Vector2(204f, 52f));
+            TMP_Text timerLbl = CreateLabel("TimerLabel", timerBox.transform, "03:00", 32f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, Skin.MediumFontMat);
             StretchFull(timerLbl.rectTransform);
+
+            GameObject crownsPill = CreateBeveledPanel("CrownsPill", topRt, Skin.PanelDark);
+            SetAnchorPosSize(crownsPill.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, -27f), new Vector2(216f, 28f));
+            TMP_Text crownsLbl = CreateLabel("CrownsLabel", crownsPill.transform, "YOU 0*  -  *0 FOE", 16f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#FFD22B"), font, Skin.MediumFontMat);
+            StretchFull(crownsLbl.rectTransform);
 
             GameObject surgeBadge = CreateBeveledPanel("SurgeBadge", topRt, Skin.ButtonRed, HexColor("#D946EF"));
             SetAnchorPosSize(surgeBadge.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(195f, 0f), new Vector2(162f, 54f));
@@ -455,8 +469,12 @@ namespace Lanefront.App.Editor
             lpRt.offsetMin = new Vector2(14f, 12f);
             lpRt.offsetMax = new Vector2(-8f, -12f);
 
-            CreateBaseBarWidget("OwnBaseBar", lpRt, new Vector2(0.5f, 0.72f), Vector2.zero, new Vector2(540f, 44f),
-                "MY BASE", MiniVisualMaterials.TeamAColor, font, out Image ownFill, out TMP_Text ownHpLbl);
+            CreateMiniTowerBarWidget("OwnLeftTowerBar", lpRt, new Vector2(0.15f, 0.72f), Vector2.zero, new Vector2(134f, 40f),
+                "L 1500", MiniVisualMaterials.TeamAColor, font, out Image ownLeftFill, out TMP_Text ownLeftLbl);
+            CreateBaseBarWidget("OwnBaseBar", lpRt, new Vector2(0.50f, 0.72f), Vector2.zero, new Vector2(246f, 44f),
+                "KING", MiniVisualMaterials.TeamAColor, font, out Image ownFill, out TMP_Text ownHpLbl);
+            CreateMiniTowerBarWidget("OwnRightTowerBar", lpRt, new Vector2(0.85f, 0.72f), Vector2.zero, new Vector2(134f, 40f),
+                "R 1500", MiniVisualMaterials.TeamAColor, font, out Image ownRightFill, out TMP_Text ownRightLbl);
 
             GameObject eBarBg = CreateBeveledPanel("EnergyBarBg", lpRt, Skin.PanelDark);
             SetAnchorPosSize(eBarBg.GetComponent<RectTransform>(), new Vector2(0.57f, 0.27f), Vector2.zero, new Vector2(448f, 44f));
@@ -527,6 +545,30 @@ namespace Lanefront.App.Editor
             StretchFull(toastLbl.rectTransform);
             toastBanner.SetActive(false);
 
+            // Quick Emotes Strip + Floating Speech Toast
+            Button emoteToggleBtn = CreateAnimatedButton("EmoteToggleButton", root, "EMOTES", Skin.ButtonNavy, HexColor("#FFD22B"), 18f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(emoteToggleBtn.GetComponent<RectTransform>(), new Vector2(1f, 0f), new Vector2(-70f, 210f), new Vector2(124f, 46f));
+            TMP_Text emoteToggleLbl = emoteToggleBtn.GetComponentInChildren<TMP_Text>();
+            if (emoteToggleLbl != null) emoteToggleLbl.textWrappingMode = TextWrappingModes.NoWrap;
+
+            GameObject emoteMenuPanel = CreateBeveledPanel("EmoteMenuBar", root, Skin.PanelDark);
+            SetAnchorPosSize(emoteMenuPanel.GetComponent<RectTransform>(), new Vector2(1f, 0f), new Vector2(-334f, 210f), new Vector2(386f, 54f));
+            string[] emoteTexts = { "GG!", "NICE!", "OOPS!", "WOW!" };
+            Button[] emoteOptBtns = new Button[4];
+            for (int e = 0; e < 4; e++)
+            {
+                emoteOptBtns[e] = CreateAnimatedButton($"EmoteBtn_{e}", emoteMenuPanel.transform, emoteTexts[e], Skin.ButtonBlue, Color.white, 17f, font, Skin.MediumFontMat);
+                SetAnchorPosSize(emoteOptBtns[e].GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(-136f + e * 91f, 0f), new Vector2(84f, 40f));
+            }
+            emoteMenuPanel.SetActive(false);
+
+            GameObject emotePopupBanner = CreateBeveledPanel("EmotePopupBanner", root, Skin.RibbonGold);
+            SetAnchorPosSize(emotePopupBanner.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0f, 220f), new Vector2(260f, 48f));
+            emotePopupBanner.AddComponent<UiInteractiveAnimator>().Configure(UiAnimPreset.ModalPopIn);
+            TMP_Text emotePopupLbl = CreateLabel("EmotePopupLabel", emotePopupBanner.transform, "YOU: GG!", 22f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, Skin.MediumFontMat);
+            StretchFull(emotePopupLbl.rectTransform);
+            emotePopupBanner.SetActive(false);
+
             GameObject debugPanel = CreateBeveledPanel("DebugOverlayPanel", root, Skin.PanelDark, new Color(1f, 1f, 1f, 0.88f));
             SetAnchorPosSize(debugPanel.GetComponent<RectTransform>(), new Vector2(0f, 1f), new Vector2(342f, -154f), new Vector2(648f, 114f));
             TMP_Text debugMetricsLbl = CreateLabel("DebugMetrics", debugPanel.transform, "FPS: 60  Tick: 0", 18f, FontStyles.Normal, TextAlignmentOptions.TopLeft, HexColor("#8BF0FF"), font, null);
@@ -539,7 +581,9 @@ namespace Lanefront.App.Editor
             BuildMatchModals(root, font,
                 out GameObject pauseOverlay, out Button resumeBtn, out Button leftToggleBtn, out TMP_Text leftBtnLbl, out Button pauseQuitBtn,
                 out GameObject helpOverlay, out Button helpCloseBtn,
-                out GameObject resultOverlay, out TMP_Text resTitle, out TMP_Text resSub, out TMP_Text resStats, out Button rematchBtn, out Button resMenuBtn);
+                out GameObject resultOverlay, out TMP_Text resTitle, out TMP_Text resSub, out TMP_Text resStats, out Button rematchBtn, out Button watchReplayBtn, out Button resMenuBtn,
+                out GameObject rematchOfferOverlay, out TMP_Text rematchOfferLbl, out Button rematchAcceptBtn, out Button rematchDeclineBtn,
+                out GameObject rematchNoticeOverlay, out TMP_Text rematchNoticeLbl, out Button rematchNoticeOkBtn);
 
             var hudView = canvas.gameObject.AddComponent<MatchHudView>();
             hudView.SetTopBarContainer(topBar);
@@ -553,6 +597,14 @@ namespace Lanefront.App.Editor
                 helpOverlay, helpCloseBtn,
                 resultOverlay, resTitle, resSub, resStats, rematchBtn, resMenuBtn,
                 debugPanel, debugMetricsLbl);
+            hudView.AssignSideTowerHudReferences(
+                enemyLeftFill, enemyLeftLbl, enemyRightFill, enemyRightLbl,
+                ownLeftFill, ownLeftLbl, ownRightFill, ownRightLbl);
+            hudView.AssignM6FeatureReferences(
+                crownsLbl, watchReplayBtn, emoteToggleBtn, emoteMenuPanel, emoteOptBtns, emotePopupBanner, emotePopupLbl);
+            hudView.AssignRematchModalReferences(
+                rematchOfferOverlay, rematchOfferLbl, rematchAcceptBtn, rematchDeclineBtn,
+                rematchNoticeOverlay, rematchNoticeLbl, rematchNoticeOkBtn);
 
             return hudView;
         }
@@ -677,6 +729,33 @@ namespace Lanefront.App.Editor
             hRt.offsetMin = Vector2.zero; hRt.offsetMax = new Vector2(-14f, 0f);
         }
 
+        static void CreateMiniTowerBarWidget(
+            string name,
+            RectTransform parent,
+            Vector2 anchor,
+            Vector2 pos,
+            Vector2 size,
+            string initialText,
+            Color fillColor,
+            TMP_FontAsset font,
+            out Image fillImage,
+            out TMP_Text hpLabel)
+        {
+            GameObject container = CreateBeveledPanel(name, parent, Skin.PanelDark);
+            SetAnchorPosSize(container.GetComponent<RectTransform>(), anchor, pos, size);
+
+            GameObject fillGo = CreatePanel("Fill", container.transform, Vector2.zero, Color.Lerp(fillColor, Color.white, 0.14f));
+            RectTransform fRt = fillGo.GetComponent<RectTransform>();
+            fRt.anchorMin = Vector2.zero; fRt.anchorMax = Vector2.one;
+            fRt.offsetMin = new Vector2(4f, 4f); fRt.offsetMax = new Vector2(-4f, -4f);
+            fillImage = fillGo.GetComponent<Image>();
+            fillImage.sprite = Skin.BarFill;
+            fillImage.type = Image.Type.Sliced;
+
+            hpLabel = CreateLabel("HpValue", container.transform, initialText, 19f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, Skin.MediumFontMat);
+            StretchFull(hpLabel.rectTransform);
+        }
+
         static void BuildMiniMenuDiorama(Transform parent, TMP_FontAsset font)
         {
             var arenaGo = new GameObject("ArenaGraphic", typeof(RectTransform), typeof(Image));
@@ -688,20 +767,22 @@ namespace Lanefront.App.Editor
             SetAnchorPosSize(arenaGo.GetComponent<RectTransform>(), new Vector2(0.5f, 0.56f), Vector2.zero, new Vector2(720f, 410f));
 
             GameObject baseB = CreateBeveledPanel("MiniBaseB", parent, Skin.ButtonRed);
-            SetAnchorPosSize(baseB.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, 194f), new Vector2(256f, 52f));
+            SetAnchorPosSize(baseB.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, 194f), new Vector2(316f, 52f));
             baseB.AddComponent<UiInteractiveAnimator>().Configure(UiAnimPreset.IdleFloat, 0f);
-            TMP_Text txtB = CreateLabel("TxtB", baseB.transform, "BASE B · 3000", 23f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, Skin.MediumFontMat);
+            TMP_Text txtB = CreateLabel("TxtB", baseB.transform, "1500 · KING 3000 · 1500", 17f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, Skin.MediumFontMat);
+            txtB.textWrappingMode = TextWrappingModes.NoWrap;
             StretchFull(txtB.rectTransform);
-            txtB.rectTransform.offsetMin = new Vector2(14f, 4f);
-            txtB.rectTransform.offsetMax = new Vector2(-14f, -6f);
+            txtB.rectTransform.offsetMin = new Vector2(12f, 4f);
+            txtB.rectTransform.offsetMax = new Vector2(-12f, -6f);
 
             GameObject baseA = CreateBeveledPanel("MiniBaseA", parent, Skin.ButtonBlue);
-            SetAnchorPosSize(baseA.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, -126f), new Vector2(256f, 52f));
+            SetAnchorPosSize(baseA.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, -126f), new Vector2(316f, 52f));
             baseA.AddComponent<UiInteractiveAnimator>().Configure(UiAnimPreset.IdleFloat, 1.4f);
-            TMP_Text txtA = CreateLabel("TxtA", baseA.transform, "BASE A · 3000", 23f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, Skin.MediumFontMat);
+            TMP_Text txtA = CreateLabel("TxtA", baseA.transform, "1500 · KING 3000 · 1500", 17f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, Skin.MediumFontMat);
+            txtA.textWrappingMode = TextWrappingModes.NoWrap;
             StretchFull(txtA.rectTransform);
-            txtA.rectTransform.offsetMin = new Vector2(14f, 4f);
-            txtA.rectTransform.offsetMax = new Vector2(-14f, -6f);
+            txtA.rectTransform.offsetMin = new Vector2(12f, 4f);
+            txtA.rectTransform.offsetMax = new Vector2(-12f, -6f);
 
             TMP_Text arenaName = CreateLabel("ArenaNameLabel", parent, "Tabletop Arena 1", 26f, FontStyles.Bold, TextAlignmentOptions.Left, Color.white, font, Skin.MediumFontMat);
             SetAnchorPosSize(arenaName.rectTransform, new Vector2(0f, 0f), new Vector2(185f, 36f), new Vector2(300f, 42f));
@@ -712,70 +793,221 @@ namespace Lanefront.App.Editor
             StretchFull(deckTxt.rectTransform);
         }
 
-        static void BuildDeckShowcaseModal(RectTransform root, TMP_FontAsset font, out GameObject modal, out Button closeBtn)
+        static void BuildDeckShowcaseModal(
+            RectTransform root,
+            TMP_FontAsset font,
+            out GameObject modal,
+            out Button closeBtn,
+            out TMP_Text hdrLabel,
+            out Button[] cardButtons,
+            out Image[] cardFrames,
+            out GameObject[] cardBadges)
         {
-            modal = CreatePanel("DeckModalBackdrop", root, Vector2.zero, new Color(0.03f, 0.06f, 0.12f, 0.82f));
+            modal = CreatePanel("DeckModalBackdrop", root, Vector2.zero, new Color(0.03f, 0.06f, 0.12f, 0.84f));
             StretchFull(modal.GetComponent<RectTransform>());
 
             GameObject box = CreateBeveledPanel("DeckPanel", modal.transform, Skin.PanelNavy);
-            SetAnchorPosSize(box.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1020f, 640f));
+            SetAnchorPosSize(box.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1060f, 700f));
             box.AddComponent<UiInteractiveAnimator>().Configure(UiAnimPreset.ModalPopIn);
 
-            TMP_Text hdr = CreateLabel("Hdr", box.transform, "SHARED 8-CARD DECK  (3.75 AVG ENERGY)", 32f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#FFD22B"), font, Skin.MediumFontMat);
-            SetAnchorPosSize(hdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -44f), new Vector2(820f, 48f));
+            hdrLabel = CreateLabel("Hdr", box.transform, "ACTIVE 8-CARD DECK  ·  3.75 AVG  (TAP CARD TO SWAP)", 28f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#FFD22B"), font, Skin.MediumFontMat);
+            SetAnchorPosSize(hdrLabel.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(960f, 44f));
 
-            string[] names = { "Footman", "Archer", "Swarm x3", "Bulwark", "Skyraider", "Mender", "Mortar", "Warlord" };
-            string[] costs = { "2", "3", "3", "5", "4", "3", "4", "6" };
-            string[] roles = { "Melee", "Anti-Air", "Rush", "Tank", "Flyer", "Healer", "Splash", "Heavy x2" };
+            string[] names = { "Footman", "Archer", "Swarm x3", "Bulwark", "Skyraider", "Mender", "Mortar", "Warlord", "Fireball", "Frost", "Rage", "Lancer" };
+            string[] costs = { "2", "3", "3", "5", "4", "3", "4", "6", "4", "3", "2", "3" };
+            string[] roles = { "Melee", "Anti-Air", "Rush", "Tank", "Flyer", "Healer", "Splash", "Heavy", "Blast", "Slow", "Boost", "Charge" };
 
-            for (int i = 0; i < 8; i++)
+            cardButtons = new Button[12];
+            cardFrames = new Image[12];
+            cardBadges = new GameObject[12];
+
+            for (int i = 0; i < 12; i++)
             {
                 int col = i % 4;
                 int row = i / 4;
-                Vector2 pos = new Vector2(-330f + col * 220f, row == 0 ? 105f : -75f);
+                Vector2 pos = new Vector2(-366f + col * 244f, 152f - row * 144f);
 
                 GameObject cardGo = CreateBeveledPanel($"DeckPreview_{i}", box.transform, Skin.CardFrame);
-                SetAnchorPosSize(cardGo.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), pos, new Vector2(190f, 152f));
+                SetAnchorPosSize(cardGo.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), pos, new Vector2(218f, 128f));
+                Button btn = cardGo.AddComponent<Button>();
+                cardGo.AddComponent<UiInteractiveAnimator>().Configure(UiAnimPreset.ButtonPress);
+                cardButtons[i] = btn;
+                cardFrames[i] = cardGo.GetComponent<Image>();
 
                 var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
                 iconGo.transform.SetParent(cardGo.transform, false);
                 Image iconImg = iconGo.GetComponent<Image>();
                 iconImg.sprite = Skin.CardIcons != null && i < Skin.CardIcons.Length ? Skin.CardIcons[i] : null;
                 iconImg.preserveAspect = true;
-                SetAnchorPosSize(iconGo.GetComponent<RectTransform>(), new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(96f, 84f));
+                iconImg.raycastTarget = false;
+                SetAnchorPosSize(iconGo.GetComponent<RectTransform>(), new Vector2(0.5f, 0.62f), Vector2.zero, new Vector2(76f, 68f));
 
-                CreateElixirBadge(cardGo.transform, new Vector2(22f, -20f), 48f, costs[i], 22f, font, out _, out _);
+                CreateElixirBadge(cardGo.transform, new Vector2(18f, -18f), 42f, costs[i], 20f, font, out _, out _);
 
-                TMP_Text nLbl = CreateLabel("N", cardGo.transform, $"{names[i]} ({roles[i]})", 17f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#141B29"), font, null);
-                SetAnchorPosSize(nLbl.rectTransform, new Vector2(0.5f, 0.14f), Vector2.zero, new Vector2(180f, 34f));
+                GameObject badgeGo = CreateBeveledPanel("InDeckBadge", cardGo.transform, Skin.ButtonGold);
+                SetAnchorPosSize(badgeGo.GetComponent<RectTransform>(), new Vector2(1f, 1f), new Vector2(-28f, -18f), new Vector2(46f, 24f));
+                TMP_Text badgeLbl = CreateLabel("InLbl", badgeGo.transform, "IN", 14f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#141B29"), font, null);
+                StretchFull(badgeLbl.rectTransform);
+                badgeGo.SetActive(i < 8);
+                cardBadges[i] = badgeGo;
+
+                TMP_Text nLbl = CreateLabel("N", cardGo.transform, $"{names[i]} ({roles[i]})", 15f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#141B29"), font, null);
+                nLbl.raycastTarget = false;
+                SetAnchorPosSize(nLbl.rectTransform, new Vector2(0.5f, 0.14f), Vector2.zero, new Vector2(204f, 30f));
             }
 
-            closeBtn = CreateAnimatedButton("CloseDeckBtn", box.transform, "BACK TO ARENA", Skin.ButtonBlue, Color.white, 26f, font, Skin.MediumFontMat);
-            SetAnchorPosSize(closeBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0f, 52f), new Vector2(300f, 72f));
+            closeBtn = CreateAnimatedButton("CloseDeckBtn", box.transform, "BACK TO ARENA", Skin.ButtonBlue, Color.white, 24f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(closeBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0f, 44f), new Vector2(290f, 64f));
             modal.SetActive(false);
         }
 
-        static void BuildPartyInfoModal(RectTransform root, TMP_FontAsset font, out GameObject modal, out Button closeBtn)
+        static void BuildPartyInfoModal(
+            RectTransform root,
+            TMP_FontAsset font,
+            out GameObject modal,
+            out Button closeBtn,
+            out TMP_Text statusLabel,
+            out TMP_Text roomCodeLabel,
+            out Button arenaToggleBtn,
+            out TMP_Text arenaToggleLabel,
+            out Button hostBtn,
+            out Button startDuelBtn,
+            out TMP_InputField joinInput,
+            out Button joinBtn,
+            out Button leaveBtn,
+            out Button refreshBtn,
+            out GameObject roomsSection,
+            out TMP_Text roomsEmptyLabel,
+            out Button[] roomButtons,
+            out TMP_Text[] roomLabels)
         {
             modal = CreatePanel("PartyModalBackdrop", root, Vector2.zero, new Color(0.03f, 0.06f, 0.12f, 0.80f));
             StretchFull(modal.GetComponent<RectTransform>());
 
             GameObject box = CreateBeveledPanel("PartyPanel", modal.transform, Skin.PanelNavy);
-            SetAnchorPosSize(box.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(700f, 420f));
+            SetAnchorPosSize(box.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(860f, 780f));
             box.AddComponent<UiInteractiveAnimator>().Configure(UiAnimPreset.ModalPopIn);
 
-            TMP_Text hdr = CreateLabel("Hdr", box.transform, "2-PLAYER PARTY DUEL (M4)", 34f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#56CBFF"), font, Skin.MediumFontMat);
-            SetAnchorPosSize(hdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -48f), new Vector2(620f, 54f));
+            TMP_Text hdr = CreateLabel("Hdr", box.transform, "2-PLAYER MULTIPLAYER DUEL", 33f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#FFD22B"), font, Skin.MediumFontMat);
+            SetAnchorPosSize(hdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -38f), new Vector2(720f, 46f));
 
-            string text =
-                "Online 6-character Room Code lobby & Relay multiplayer is scheduled next in Milestone M4!\n\n" +
-                "For now, tap Battle (Gold) for full 3D tabletop vs AI or AR Duel! (Blue) to battle on your real table.";
-            TMP_Text body = CreateLabel("Body", box.transform, text, 24f, FontStyles.Normal, TextAlignmentOptions.Center, Color.white, font, null);
-            SetAnchorPosSize(body.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(610f, 190f));
+            statusLabel = CreateLabel(
+                "PartyStatusLabel",
+                box.transform,
+                "Host on Wi-Fi / Hotspot, pick an available room, or enter Room Code.",
+                20f,
+                FontStyles.Bold,
+                TextAlignmentOptions.Center,
+                HexColor("#D7ECFF"),
+                font,
+                null);
+            SetAnchorPosSize(statusLabel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 298f), new Vector2(760f, 38f));
 
-            closeBtn = CreateAnimatedButton("ClosePartyBtn", box.transform, "OK", Skin.ButtonGold, Color.white, 28f, font, Skin.MediumFontMat);
-            SetAnchorPosSize(closeBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0f, 54f), new Vector2(240f, 72f));
+            GameObject codeBanner = CreateBeveledPanel("RoomCodeBanner", box.transform, Skin.CardFrame, HexColor("#102446"));
+            SetAnchorPosSize(codeBanner.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, 240f), new Vector2(680f, 54f));
+            roomCodeLabel = CreateLabel("PartyRoomCodeLabel", codeBanner.transform, "ROOM CODE: -------", 30f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#FFD22B"), font, Skin.MediumFontMat);
+            StretchFull(roomCodeLabel.rectTransform);
+
+            arenaToggleBtn = CreateAnimatedButton("PartyArenaToggleButton", box.transform, "Arena: Flat 3D Tabletop", Skin.ButtonNavy, HexColor("#D7ECFF"), 22f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(arenaToggleBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, 174f), new Vector2(680f, 50f));
+            arenaToggleLabel = arenaToggleBtn.GetComponentInChildren<TMP_Text>();
+
+            hostBtn = CreateAnimatedButton("PartyHostButton", box.transform, "HOST ROOM", Skin.ButtonGold, Color.white, 24f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(hostBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, 108f), new Vector2(420f, 54f));
+
+            startDuelBtn = CreateAnimatedButton("PartyStartDuelButton", box.transform, "START DUEL!", Skin.ButtonGold, Color.white, 24f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(startDuelBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, 108f), new Vector2(420f, 54f));
+            startDuelBtn.gameObject.SetActive(false);
+
+            // Available Wi-Fi / Hotspot Rooms Section + Refresh Button
+            roomsSection = CreatePanel("PartyRoomsSection", box.transform, new Vector2(760f, 236f), Color.clear);
+            SetAnchorPosSize(roomsSection.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, -54f), new Vector2(760f, 236f));
+            roomsSection.GetComponent<Image>().raycastTarget = false;
+
+            TMP_Text roomsHdr = CreateLabel("RoomsHeaderLabel", roomsSection.transform, "AVAILABLE WI-FI / HOTSPOT ROOMS", 20f, FontStyles.Bold, TextAlignmentOptions.Left, HexColor("#56CBFF"), font, Skin.MediumFontMat);
+            SetAnchorPosSize(roomsHdr.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(-100f, 96f), new Vector2(520f, 34f));
+
+            refreshBtn = CreateAnimatedButton("PartyRefreshButton", roomsSection.transform, "REFRESH", Skin.ButtonNavy, HexColor("#56CBFF"), 19f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(refreshBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(280f, 96f), new Vector2(168f, 42f));
+
+            GameObject listBox = CreateBeveledPanel("AvailableRoomsPanel", roomsSection.transform, Skin.CardFrame, HexColor("#0C1932"));
+            SetAnchorPosSize(listBox.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, -14f), new Vector2(740f, 174f));
+
+            roomsEmptyLabel = CreateLabel(
+                "PartyRoomsEmptyLabel",
+                listBox.transform,
+                "Scanning Wi-Fi / Hotspot for rooms... Tap REFRESH to reload.",
+                20f,
+                FontStyles.Italic,
+                TextAlignmentOptions.Center,
+                HexColor("#95B6DC"),
+                font,
+                null);
+            StretchFull(roomsEmptyLabel.rectTransform);
+            roomsEmptyLabel.rectTransform.offsetMin = new Vector2(20f, 10f);
+            roomsEmptyLabel.rectTransform.offsetMax = new Vector2(-20f, -10f);
+
+            const int maxRows = 3;
+            roomButtons = new Button[maxRows];
+            roomLabels = new TMP_Text[maxRows];
+            for (int i = 0; i < maxRows; i++)
+            {
+                Button rowBtn = CreateAnimatedButton($"RoomRow_{i}", listBox.transform, string.Empty, Skin.ButtonBlue, Color.white, 20f, font, Skin.MediumFontMat);
+                SetAnchorPosSize(rowBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(0f, 54f - i * 54f), new Vector2(706f, 46f));
+
+                TMP_Text rowInfo = CreateLabel("RoomInfoLabel", rowBtn.transform, "ROOM: ------- · 192.168.43.1", 19f, FontStyles.Bold, TextAlignmentOptions.Left, Color.white, font, Skin.MediumFontMat);
+                SetAnchorPosSize(rowInfo.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(-52f, 0f), new Vector2(560f, 36f));
+
+                TMP_Text joinBadge = CreateLabel("JoinBadge", rowBtn.transform, "JOIN ->", 19f, FontStyles.Bold, TextAlignmentOptions.Right, HexColor("#FFD22B"), font, Skin.MediumFontMat);
+                SetAnchorPosSize(joinBadge.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(276f, 0f), new Vector2(110f, 36f));
+
+                rowBtn.gameObject.SetActive(false);
+                roomButtons[i] = rowBtn;
+                roomLabels[i] = rowInfo;
+            }
+
+            // Join by Code / IP Option
+            joinInput = CreateSimpleInputField("PartyJoinInput", box.transform, new Vector2(-125f, -216f), new Vector2(440f, 58f), "Or enter Room Code / IP...", font);
+            joinBtn = CreateAnimatedButton("PartyJoinButton", box.transform, "JOIN CODE", Skin.ButtonBlue, Color.white, 22f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(joinBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), new Vector2(225f, -216f), new Vector2(230f, 58f));
+
+            leaveBtn = CreateAnimatedButton("PartyLeaveButton", box.transform, "LEAVE ROOM", Skin.ButtonNavy, HexColor("#FF8080"), 21f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(leaveBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(-155f, 44f), new Vector2(250f, 56f));
+            leaveBtn.gameObject.SetActive(false);
+
+            closeBtn = CreateAnimatedButton("ClosePartyBtn", box.transform, "CLOSE", Skin.ButtonNavy, Color.white, 21f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(closeBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(155f, 44f), new Vector2(240f, 56f));
+
             modal.SetActive(false);
+        }
+
+        static TMP_InputField CreateSimpleInputField(string name, Transform parent, Vector2 pos, Vector2 size, string placeholderText, TMP_FontAsset font)
+        {
+            GameObject go = CreateBeveledPanel(name, parent, Skin.CardFrame, HexColor("#0E1E3B"));
+            SetAnchorPosSize(go.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), pos, size);
+
+            GameObject viewport = CreatePanel("TextArea", go.transform, Vector2.zero, new Color(1f, 1f, 1f, 0f));
+            viewport.AddComponent<RectMask2D>();
+            RectTransform vpRt = viewport.GetComponent<RectTransform>();
+            StretchFull(vpRt);
+            vpRt.offsetMin = new Vector2(18f, 8f);
+            vpRt.offsetMax = new Vector2(-18f, -8f);
+
+            TMP_Text placeholder = CreateLabel("Placeholder", viewport.transform, placeholderText, 24f, FontStyles.Italic, TextAlignmentOptions.Left, new Color(0.65f, 0.78f, 0.94f, 0.55f), font, null);
+            StretchFull(placeholder.rectTransform);
+
+            TMP_Text text = CreateLabel("Text", viewport.transform, string.Empty, 26f, FontStyles.Bold, TextAlignmentOptions.Left, Color.white, font, null);
+            StretchFull(text.rectTransform);
+
+            var input = go.AddComponent<TMP_InputField>();
+            input.targetGraphic = go.GetComponent<Image>();
+            input.textViewport = vpRt;
+            input.textComponent = text;
+            input.placeholder = placeholder;
+            input.characterLimit = 24;
+            input.contentType = TMP_InputField.ContentType.Standard;
+            input.lineType = TMP_InputField.LineType.SingleLine;
+            return input;
         }
 
         static void BuildMenuSettingsModal(
@@ -841,10 +1073,10 @@ namespace Lanefront.App.Editor
             SetAnchorPosSize(hdr.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -46f), new Vector2(640f, 54f));
 
             string bodyText =
-                "1. DEPLOY: Energy regenerates automatically (0.5/s, then 1.0/s in the final 60s Surge). Tap or drag any affordable card into your highlighted lanes (s = 1.0 to 6.0).\n\n" +
-                "2. COUNTERS: Footman rushes Mortar & Mender. Archer shoots flying Skyraiders. Swarm overwhelms Bulwark & Warlord. Mortar blasts clumped Swarms.\n\n" +
-                "3. WINNING: Destroy the Enemy Base (3000 HP) or hold more HP at 03:00! Equal HP triggers Sudden Death (first base damage wins).\n\n" +
-                "4. AR & FLAT: In AR mode, scan the Battle Mat or tap any flat table surface to place the arena. Use TORCH in dim rooms.";
+                "1. DEPLOY & POCKET: Energy builds over time (2x Surge in the final 60s). Place troops on your side — down an enemy 1500 HP Lane Tower to unlock Pocket Deploy forward!\n\n" +
+                "2. SPELLS & KING TOWER: Fireball, Frost & Rage can be cast anywhere on any lane. The 3000 HP King Tower sleeps until struck or a lane tower falls.\n\n" +
+                "3. CUSTOM 8-CARD DECK: Tap any card in 8-Card Deck to build your roster with Footman, Lancer, Warlord & Spells.\n\n" +
+                "4. AR & REPLAY: Scan the Battle Mat or tap a table to place the arena, or tap REPLAY in Main Menu to re-watch your last duel.";
             TMP_Text body = CreateLabel("Body", box.transform, bodyText, 22f, FontStyles.Normal, TextAlignmentOptions.TopLeft, HexColor("#EAF4FF"), font, null);
             SetAnchorPosSize(body.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 10f), new Vector2(740f, 320f));
 
@@ -868,7 +1100,15 @@ namespace Lanefront.App.Editor
             out TMP_Text resSub,
             out TMP_Text resStats,
             out Button rematchBtn,
-            out Button resMenuBtn)
+            out Button watchReplayBtn,
+            out Button resMenuBtn,
+            out GameObject rematchOfferOverlay,
+            out TMP_Text rematchOfferLabel,
+            out Button rematchAcceptBtn,
+            out Button rematchDeclineBtn,
+            out GameObject rematchNoticeOverlay,
+            out TMP_Text rematchNoticeLabel,
+            out Button rematchNoticeOkBtn)
         {
             pauseOverlay = CreatePanel("PauseOverlay", root, Vector2.zero, new Color(0.03f, 0.06f, 0.12f, 0.78f));
             StretchFull(pauseOverlay.GetComponent<RectTransform>());
@@ -895,25 +1135,65 @@ namespace Lanefront.App.Editor
             resultOverlay = CreatePanel("ResultOverlay", root, Vector2.zero, new Color(0.03f, 0.06f, 0.12f, 0.84f));
             StretchFull(resultOverlay.GetComponent<RectTransform>());
             GameObject rBox = CreateBeveledPanel("ResultBox", resultOverlay.transform, Skin.PanelNavy);
-            SetAnchorPosSize(rBox.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(740f, 490f));
+            SetAnchorPosSize(rBox.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(800f, 510f));
             rBox.AddComponent<UiInteractiveAnimator>().Configure(UiAnimPreset.ModalPopIn);
 
             resTitle = CreateLabel("ResultTitle", rBox.transform, "VICTORY!", 58f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#FFD22B"), font, Skin.DisplayFontMat);
-            SetAnchorPosSize(resTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -64f), new Vector2(620f, 76f));
+            SetAnchorPosSize(resTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -64f), new Vector2(680f, 76f));
 
             resSub = CreateLabel("ResultSub", rBox.transform, "Enemy base destroyed!", 26f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#CFE6FF"), font, Skin.MediumFontMat);
-            SetAnchorPosSize(resSub.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 82f), new Vector2(640f, 44f));
+            SetAnchorPosSize(resSub.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 84f), new Vector2(700f, 44f));
 
-            resStats = CreateLabel("ResultStats", rBox.transform, "", 24f, FontStyles.Normal, TextAlignmentOptions.Center, Color.white, font, null);
-            SetAnchorPosSize(resStats.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -4f), new Vector2(640f, 100f));
+            resStats = CreateLabel("ResultStats", rBox.transform, "", 22f, FontStyles.Normal, TextAlignmentOptions.Center, Color.white, font, null);
+            SetAnchorPosSize(resStats.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, -6f), new Vector2(720f, 118f));
 
-            rematchBtn = CreateAnimatedButton("RematchButton", rBox.transform, "REMATCH", Skin.ButtonGold, Color.white, 30f, font, Skin.MediumFontMat);
-            SetAnchorPosSize(rematchBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(-152f, 70f), new Vector2(276f, 88f));
+            rematchBtn = CreateAnimatedButton("RematchButton", rBox.transform, "REMATCH", Skin.ButtonGold, Color.white, 26f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(rematchBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(-234f, 68f), new Vector2(214f, 84f));
 
-            resMenuBtn = CreateAnimatedButton("ResultMenuButton", rBox.transform, "MAIN MENU", Skin.ButtonBlue, Color.white, 28f, font, Skin.MediumFontMat);
-            SetAnchorPosSize(resMenuBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(152f, 70f), new Vector2(276f, 88f));
+            watchReplayBtn = CreateAnimatedButton("WatchReplayButton", rBox.transform, "REPLAY", Skin.ButtonNavy, HexColor("#FFD22B"), 24f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(watchReplayBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0f, 68f), new Vector2(204f, 84f));
+
+            resMenuBtn = CreateAnimatedButton("ResultMenuButton", rBox.transform, "MAIN MENU", Skin.ButtonBlue, Color.white, 24f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(resMenuBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(234f, 68f), new Vector2(214f, 84f));
 
             resultOverlay.SetActive(false);
+
+            // Rematch Offer Modal (shown cleanly on opponent's screen with ACCEPT / DECLINE)
+            rematchOfferOverlay = CreatePanel("RematchOfferOverlay", root, Vector2.zero, new Color(0.02f, 0.04f, 0.09f, 0.86f));
+            StretchFull(rematchOfferOverlay.GetComponent<RectTransform>());
+            GameObject offerBox = CreateBeveledPanel("RematchOfferBox", rematchOfferOverlay.transform, Skin.PanelNavy);
+            SetAnchorPosSize(offerBox.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(680f, 380f));
+            offerBox.AddComponent<UiInteractiveAnimator>().Configure(UiAnimPreset.ModalPopIn);
+
+            TMP_Text offerTitle = CreateLabel("OfferTitle", offerBox.transform, "REMATCH REQUEST!", 36f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#FFD22B"), font, Skin.MediumFontMat);
+            SetAnchorPosSize(offerTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -50f), new Vector2(600f, 52f));
+
+            rematchOfferLabel = CreateLabel("OfferBody", offerBox.transform, "Opponent from previous match wants a rematch!", 24f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#E6F2FF"), font, null);
+            SetAnchorPosSize(rematchOfferLabel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 18f), new Vector2(600f, 90f));
+
+            rematchAcceptBtn = CreateAnimatedButton("RematchAcceptButton", offerBox.transform, "ACCEPT", Skin.ButtonGold, Color.white, 26f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(rematchAcceptBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(-148f, 60f), new Vector2(256f, 76f));
+
+            rematchDeclineBtn = CreateAnimatedButton("RematchDeclineButton", offerBox.transform, "DECLINE", Skin.ButtonRed, Color.white, 26f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(rematchDeclineBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(148f, 60f), new Vector2(256f, 76f));
+            rematchOfferOverlay.SetActive(false);
+
+            // Rematch Notice Modal (shown cleanly when opponent declines or leaves)
+            rematchNoticeOverlay = CreatePanel("RematchNoticeOverlay", root, Vector2.zero, new Color(0.02f, 0.04f, 0.09f, 0.86f));
+            StretchFull(rematchNoticeOverlay.GetComponent<RectTransform>());
+            GameObject noticeBox = CreateBeveledPanel("RematchNoticeBox", rematchNoticeOverlay.transform, Skin.PanelNavy);
+            SetAnchorPosSize(noticeBox.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(640f, 340f));
+            noticeBox.AddComponent<UiInteractiveAnimator>().Configure(UiAnimPreset.ModalPopIn);
+
+            TMP_Text noticeTitle = CreateLabel("NoticeTitle", noticeBox.transform, "REMATCH DECLINED", 34f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#FF8080"), font, Skin.MediumFontMat);
+            SetAnchorPosSize(noticeTitle.rectTransform, new Vector2(0.5f, 1f), new Vector2(0f, -48f), new Vector2(560f, 48f));
+
+            rematchNoticeLabel = CreateLabel("NoticeBody", noticeBox.transform, "Opponent declined your rematch request.", 24f, FontStyles.Bold, TextAlignmentOptions.Center, HexColor("#E6F2FF"), font, null);
+            SetAnchorPosSize(rematchNoticeLabel.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 14f), new Vector2(560f, 80f));
+
+            rematchNoticeOkBtn = CreateAnimatedButton("RematchNoticeOkButton", noticeBox.transform, "OK", Skin.ButtonBlue, Color.white, 26f, font, Skin.MediumFontMat);
+            SetAnchorPosSize(rematchNoticeOkBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0f, 56f), new Vector2(240f, 72f));
+            rematchNoticeOverlay.SetActive(false);
         }
 
         static Slider CreateSimpleSlider(string name, Transform parent, Vector2 pos, Vector2 size)

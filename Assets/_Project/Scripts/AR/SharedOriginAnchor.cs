@@ -27,16 +27,19 @@ namespace Lanefront.AR
         [Header("Marker & Stability")]
         [SerializeField] string _markerName = "BattleMat";
         [SerializeField] float _yawOffsetDeg;
-        [SerializeField] float _maxTiltDegrees = 12f;
-        [SerializeField] float _lockHoldSeconds = 0.45f;
-        [SerializeField] float _maxPositionJitterMeters = 0.015f;
-        [SerializeField] float _maxAngleJitterDegrees = 3f;
+        [SerializeField] float _maxTiltDegrees = 26f;
+        [SerializeField] float _lockHoldSeconds = 0.20f;
+        [SerializeField] float _maxPositionJitterMeters = 0.045f;
+        [SerializeField] float _maxAngleJitterDegrees = 7f;
 
         readonly List<ARRaycastHit> _raycastHits = new List<ARRaycastHit>(8);
 
         ARAnchor _anchor;
+        byte _localPlayerSlot;
+        float _userYawOffsetDeg;
         Pose _candidateStartPose;
         float _candidateStartTime;
+        float _nextRetryAnchorTime;
         bool _hasCandidatePose;
         bool _isLocking;
         bool _subscribed;
@@ -49,6 +52,7 @@ namespace Lanefront.AR
         public string StatusMessage { get; private set; } = "Starting AR camera...";
         public bool HasSurfaceCandidate => _hasHorizontalPlane;
         public bool LockedViaMarker => _lockedViaMarker;
+        public float UserYawOffsetDeg => _userYawOffsetDeg;
 
         public event Action<OriginState> StateChanged;
         public event Action<string> StatusMessageChanged;
@@ -74,6 +78,26 @@ namespace Lanefront.AR
             _arSession = arSession;
         }
 
+        /// <summary>Sets local player slot (0 = OwnerA, 1 = OwnerB) so tabletop placement aligns home base toward the player.</summary>
+        public void ConfigureLocalPlayerSlot(byte localPlayerSlot)
+        {
+            _localPlayerSlot = localPlayerSlot;
+        }
+
+        /// <summary>Rotates the anchored AR battlefield smoothly around its fixed tabletop center via finger rotation.</summary>
+        public void AddUserYawOffset(float deltaYawDegrees)
+        {
+            if (State != OriginState.Locked || Mathf.Abs(deltaYawDegrees) < 1e-4f)
+            {
+                return;
+            }
+
+            _userYawOffsetDeg = Mathf.Repeat(_userYawOffsetDeg + deltaYawDegrees, 360f);
+            BattlefieldPose = new Pose(
+                BattlefieldPose.position,
+                Quaternion.Euler(0f, deltaYawDegrees, 0f) * BattlefieldPose.rotation);
+        }
+
         void OnEnable()
         {
             SubscribeEvents();
@@ -96,23 +120,43 @@ namespace Lanefront.AR
                 return;
             }
 
-            if (State == OriginState.Locked && _anchor != null)
+            if (State == OriginState.Searching && !_hasHorizontalPlane && ARSession.state == ARSessionState.SessionTracking)
             {
-                if (_anchor.trackingState == TrackingState.None)
+                _hasHorizontalPlane = true;
+                UpdateSearchPrompt();
+            }
+
+            if (State == OriginState.Locked)
+            {
+                if (_anchor != null)
                 {
-                    SetState(OriginState.Lost);
-                    SetStatus("Tracking lost — point back at the Battle Mat or table");
+                    if (_anchor.trackingState == TrackingState.None)
+                    {
+                        SetState(OriginState.Lost);
+                        SetStatus("Tracking lost — point back at the Battle Mat or table");
+                    }
+                    else
+                    {
+                        Pose stabilized = ApplyUserYaw(ToLevelPose(new Pose(_anchor.transform.position, _anchor.transform.rotation), _anchor.transform.rotation));
+                        if (ShouldApplyAnchorUpdate(BattlefieldPose, stabilized))
+                        {
+                            BattlefieldPose = stabilized;
+                        }
+                    }
                 }
-                else
+                else if (!_isLocking && _anchorManager != null && _anchorManager.subsystem != null &&
+                         ARSession.state == ARSessionState.SessionTracking && Time.unscaledTime >= _nextRetryAnchorTime)
                 {
-                    BattlefieldPose = new Pose(_anchor.transform.position, _anchor.transform.rotation);
+                    // Retry attaching a hardware ARAnchor if initial placement happened before ARCore finished stabilizing.
+                    _nextRetryAnchorTime = Time.unscaledTime + 0.75f;
+                    _ = TryUpgradeDirectPoseToAnchorAsync(BattlefieldPose);
                 }
             }
             else if (State == OriginState.Lost && _anchor != null &&
                      _anchor.trackingState == TrackingState.Tracking &&
                      ARSession.state == ARSessionState.SessionTracking)
             {
-                BattlefieldPose = new Pose(_anchor.transform.position, _anchor.transform.rotation);
+                BattlefieldPose = ApplyUserYaw(ToLevelPose(new Pose(_anchor.transform.position, _anchor.transform.rotation), _anchor.transform.rotation));
                 SetState(OriginState.Locked);
                 SetStatus(_lockedViaMarker ? "Locked on Battle Mat" : "Arena anchored on table");
             }
@@ -129,8 +173,10 @@ namespace Lanefront.AR
                 _trackedImageManager.enabled = true;
             }
 
+            _userYawOffsetDeg = 0f;
             _hasCandidatePose = false;
             _lockedViaMarker = false;
+            _hasHorizontalPlane = ARSession.state == ARSessionState.SessionTracking;
             SetState(OriginState.Searching);
             UpdateSearchPrompt();
         }
@@ -145,7 +191,10 @@ namespace Lanefront.AR
 
             if (_anchor != null)
             {
-                Destroy(_anchor.gameObject);
+                if (_anchorManager == null || !_anchorManager.TryRemoveAnchor(_anchor))
+                {
+                    Destroy(_anchor.gameObject);
+                }
                 _anchor = null;
             }
 
@@ -173,7 +222,8 @@ namespace Lanefront.AR
                     }
 
                     Pose aligned = BuildCameraAlignedPose(hit.pose.position);
-                    _ = LockOriginAsync(aligned, viaMarker: false);
+                    ARPlane hitPlane = hit.trackable as ARPlane;
+                    _ = LockOriginAsync(aligned, viaMarker: false, hitPlane);
                     return true;
                 }
             }
@@ -215,13 +265,14 @@ namespace Lanefront.AR
                         plane.alignment == PlaneAlignment.HorizontalUp)
                     {
                         Pose aligned = BuildCameraAlignedPose(plane.center);
-                        _ = LockOriginAsync(aligned, viaMarker: false);
+                        _ = LockOriginAsync(aligned, viaMarker: false, plane);
                         return true;
                     }
                 }
             }
 
-            if (TryPlaceAtScreenPoint(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f)))
+            if (TryPlaceAtScreenPoint(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f)) ||
+                TryPlaceAtScreenPoint(new Vector2(Screen.width * 0.5f, Screen.height * 0.38f)))
             {
                 return true;
             }
@@ -534,12 +585,88 @@ namespace Lanefront.AR
                 fwd = Vector3.forward;
             }
 
-            return new Pose(worldPos, Quaternion.LookRotation(fwd.normalized, Vector3.up));
+            Quaternion yaw = Quaternion.LookRotation(fwd.normalized, Vector3.up);
+            if (_localPlayerSlot == 1)
+            {
+                // Flip +180 degrees so Player B's home zone (+Z) sits directly in front of Player B across the table.
+                yaw *= Quaternion.Euler(0f, 180f, 0f);
+            }
+
+            return new Pose(worldPos, yaw);
         }
 
-        async Awaitable LockOriginAsync(Pose pose, bool viaMarker)
+        Pose ApplyUserYaw(Pose levelPose)
+        {
+            if (Mathf.Abs(_userYawOffsetDeg) < 1e-4f)
+            {
+                return levelPose;
+            }
+
+            return new Pose(levelPose.position, Quaternion.Euler(0f, _userYawOffsetDeg, 0f) * levelPose.rotation);
+        }
+
+        static Pose ToLevelPose(Pose raw, Quaternion fallbackRot)
+        {
+            Vector3 fwd = Vector3.ProjectOnPlane(raw.rotation * Vector3.forward, Vector3.up);
+            if (fwd.sqrMagnitude < 1e-4f)
+            {
+                fwd = Vector3.ProjectOnPlane(fallbackRot * Vector3.forward, Vector3.up);
+            }
+
+            if (fwd.sqrMagnitude < 1e-4f)
+            {
+                fwd = Vector3.forward;
+            }
+
+            return new Pose(raw.position, Quaternion.LookRotation(fwd.normalized, Vector3.up));
+        }
+
+        static bool ShouldApplyAnchorUpdate(Pose current, Pose next)
+        {
+            Vector3 delta = next.position - current.position;
+            float horizDist = new Vector2(delta.x, delta.z).magnitude;
+            float vertDist = Mathf.Abs(delta.y);
+            float ang = Quaternion.Angle(current.rotation, next.rotation);
+
+            // Filter sub-millimeter ARCore jitter AND discard anomalous relocalization teleports (> 30cm / 18 deg in one frame).
+            if (horizDist > 0.30f || vertDist > 0.15f || ang > 18f)
+            {
+                return false;
+            }
+
+            return horizDist > 0.004f || vertDist > 0.003f || ang > 0.6f;
+        }
+
+        async Awaitable TryUpgradeDirectPoseToAnchorAsync(Pose pose)
+        {
+            if (_anchorManager == null || _anchorManager.subsystem == null || _anchor != null || _isLocking)
+            {
+                return;
+            }
+
+            var result = await _anchorManager.TryAddAnchorAsync(pose);
+            if (this != null && isActiveAndEnabled && State == OriginState.Locked && _anchor == null &&
+                result.status.IsSuccess() && result.value != null)
+            {
+                _anchor = result.value;
+            }
+        }
+
+        async Awaitable LockOriginAsync(Pose pose, bool viaMarker, ARPlane hitPlane = null)
         {
             _isLocking = true;
+            pose = ToLevelPose(pose, pose.rotation);
+
+            if (hitPlane != null && _anchorManager != null)
+            {
+                ARAnchor planeAnchor = _anchorManager.AttachAnchor(hitPlane, pose);
+                if (planeAnchor != null)
+                {
+                    ApplyLockedPose(pose, planeAnchor, viaMarker);
+                    _isLocking = false;
+                    return;
+                }
+            }
 
             if (_anchorManager == null || _anchorManager.subsystem == null)
             {
@@ -561,7 +688,8 @@ namespace Lanefront.AR
             }
             else
             {
-                Log.Warn(Tag, "TryAddAnchorAsync failed; keeping direct pose.");
+                Log.Warn(Tag, "TryAddAnchorAsync failed; keeping stabilized direct pose and retrying.");
+                _nextRetryAnchorTime = Time.unscaledTime + 0.75f;
                 ApplyLockedPose(pose, null, viaMarker);
             }
 

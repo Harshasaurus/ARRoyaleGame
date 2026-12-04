@@ -9,6 +9,8 @@ namespace Lanefront.Presentation
         readonly Renderer[] _renderers = new Renderer[3];
         MaterialPropertyBlock _block;
         bool _visible;
+        bool _isValid;
+        Color _activeColor;
 
         static readonly Color ValidColor = new Color(0.22f, 0.94f, 0.45f, 0.58f);
         static readonly Color InvalidColor = new Color(0.96f, 0.25f, 0.25f, 0.58f);
@@ -47,7 +49,7 @@ namespace Lanefront.Presentation
             }
         }
 
-        /// <summary>Positions 1 or 3 preview rings along the lane in valid emerald or invalid crimson tint.</summary>
+        /// <summary>Positions 1 or 3 preview rings along the lane in valid emerald or invalid crimson tint with subtle pulse.</summary>
         public void Show(BattlefieldMapper mapper, int lane, float s, int count, float spacing, bool isOwnerA, bool isValid)
         {
             if (!_visible)
@@ -56,7 +58,15 @@ namespace Lanefront.Presentation
                 _visible = true;
             }
 
+            _isValid = isValid;
+            float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7.5f);
             Color col = isValid ? ValidColor : InvalidColor;
+            col.a = Mathf.Lerp(0.42f, 0.72f, pulse);
+            _activeColor = col;
+
+            float scalePulse = _isValid ? Mathf.Lerp(0.94f, 1.06f, pulse) : 1.0f;
+            float bobY = 0.22f + pulse * 0.08f;
+
             int activeCount = Mathf.Clamp(count, 1, _markers.Length);
             float baseDir = isOwnerA ? -1f : 1f;
 
@@ -67,8 +77,9 @@ namespace Lanefront.Presentation
                 if (enable)
                 {
                     float markerS = Mathf.Clamp(s + baseDir * (i * spacing), 0.05f, mapper.LaneLength - 0.05f);
-                    _markers[i].localPosition = mapper.SimToLocal(lane, markerS, 0.22f);
-                    MiniVisualMaterials.SetRendererColor(_renderers[i], _block, col);
+                    _markers[i].localPosition = mapper.SimToLocal(lane, markerS, bobY);
+                    _markers[i].localScale = new Vector3(0.72f * scalePulse, 0.16f, 0.72f * scalePulse);
+                    MiniVisualMaterials.SetRendererColor(_renderers[i], _block, _activeColor);
                 }
             }
         }

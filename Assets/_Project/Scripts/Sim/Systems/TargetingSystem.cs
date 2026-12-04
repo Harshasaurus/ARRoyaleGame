@@ -40,8 +40,28 @@ namespace Lanefront.Sim.Systems
                 }
             }
 
-            UpdateBaseTurretTarget(world, in rules, 0);
-            UpdateBaseTurretTarget(world, in rules, 1);
+            for (int b = 0; b < 2; b++)
+            {
+                if (world.Bases[b].IsAwake && world.Bases[b].Hp > 0f)
+                {
+                    UpdateTowerTurretTarget(world, in rules, ref world.Bases[b]);
+                }
+                else
+                {
+                    world.Bases[b].TargetId = SimConstants.NoTarget;
+                }
+            }
+            for (int t = 0; t < world.SideTowers.Length; t++)
+            {
+                if (world.SideTowers[t].Hp > 0f)
+                {
+                    UpdateTowerTurretTarget(world, in rules, ref world.SideTowers[t]);
+                }
+                else
+                {
+                    world.SideTowers[t].TargetId = SimConstants.NoTarget;
+                }
+            }
         }
 
         static void UpdateMenderTarget(UnitStore units, int menderSlot, in UnitStats stats)
@@ -168,9 +188,8 @@ namespace Lanefront.Sim.Systems
             }
             else
             {
-                int enemyBaseIdx = myOwner == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
-                float enemyBaseS = world.Bases[enemyBaseIdx].PosS;
-                float distToEdge = MathF.Abs(enemyBaseS - myPos) - rules.BaseRadius;
+                world.TryGetActiveLaneTarget(myOwner, myLane, out float targetPosS, out float targetRadius, out _);
+                float distToEdge = MathF.Abs(targetPosS - myPos) - targetRadius;
                 if (distToEdge < 0f)
                 {
                     distToEdge = 0f;
@@ -194,13 +213,12 @@ namespace Lanefront.Sim.Systems
             units.State[slot] = chosenTargetId != SimConstants.NoTarget ? UnitState.Attacking : UnitState.Moving;
         }
 
-        static void UpdateBaseTurretTarget(SimWorld world, in MatchRules rules, int baseIdx)
+        static void UpdateTowerTurretTarget(SimWorld world, in MatchRules rules, ref BaseData baseData)
         {
-            ref BaseData baseData = ref world.Bases[baseIdx];
             byte baseOwner = baseData.Owner;
             float baseS = baseData.PosS;
             float maxRangeSq = rules.TurretRange * rules.TurretRange + 1e-5f;
-            float centerLane = (rules.LaneCount - 1) * 0.5f;
+            float turretLane = baseData.Lane == SimConstants.KingLaneSentinel ? rules.CenterLaneCoord : baseData.Lane;
 
             UnitStore units = world.Units;
             ushort bestId = SimConstants.NoTarget;
@@ -215,7 +233,7 @@ namespace Lanefront.Sim.Systems
                 }
 
                 float ds = units.PosS[candidate] - baseS;
-                float dy = (units.Lane[candidate] - centerLane) * rules.LaneSpacing;
+                float dy = (units.Lane[candidate] - turretLane) * rules.LaneSpacing;
                 float distSq = ds * ds + dy * dy;
 
                 if (distSq > maxRangeSq)

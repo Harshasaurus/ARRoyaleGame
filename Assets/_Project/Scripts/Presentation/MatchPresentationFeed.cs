@@ -34,6 +34,11 @@ namespace Lanefront.Presentation
         public float BaseMaxHpA { get; private set; }
         public float BaseHpB { get; private set; }
         public float BaseMaxHpB { get; private set; }
+        public float SideTowerMaxHp { get; private set; }
+        public float LeftTowerHpA { get; private set; }
+        public float RightTowerHpA { get; private set; }
+        public float LeftTowerHpB { get; private set; }
+        public float RightTowerHpB { get; private set; }
 
         public float Energy { get; private set; }
         public float EnergyMax { get; private set; } = 10f;
@@ -42,7 +47,12 @@ namespace Lanefront.Presentation
 
         public float DeployZoneMin { get; private set; } = 1.0f;
         public float DeployZoneMax { get; private set; } = 6.0f;
-        public int LaneCount { get; private set; } = 3;
+        public float LaneLength { get; private set; } = 16.0f;
+        public int LaneCount { get; private set; } = 2;
+        public bool KingAwakeA { get; private set; }
+        public bool KingAwakeB { get; private set; }
+        public int CrownsA { get; private set; }
+        public int CrownsB { get; private set; }
 
         public int ActiveUnitCount { get; private set; }
         public int PlayerUnitsPlayed { get; private set; }
@@ -60,6 +70,8 @@ namespace Lanefront.Presentation
         public event Action SurgeStarted;
         public event Action SuddenDeathStarted;
         public event Action MatchEnded;
+        public event Action<byte, byte> EmoteReceived;
+        public event Action<byte> EmoteRequested;
 
         /// <summary>Configures card metadata lookup, rule dimensions, and outbound transport callbacks.</summary>
         public void Initialize(
@@ -83,6 +95,7 @@ namespace Lanefront.Presentation
             SuddenDeathDurationSeconds = rules.SuddenDeathSeconds;
             EnergyMax = rules.EnergyMax;
             EnergyRegenRate = rules.EnergyRegenNormal;
+            LaneLength = rules.LaneLength;
             LaneCount = rules.LaneCount;
             DeployZoneMin = localPlayerSlot == SimConstants.OwnerA ? rules.DeployZoneMinA : rules.DeployZoneMinB;
             DeployZoneMax = localPlayerSlot == SimConstants.OwnerA ? rules.DeployZoneMaxA : rules.DeployZoneMaxB;
@@ -91,6 +104,12 @@ namespace Lanefront.Presentation
             BaseHpA = rules.BaseHp;
             BaseMaxHpB = rules.BaseHp;
             BaseHpB = rules.BaseHp;
+            float sideHp = rules.BaseHp * SimConstants.SideTowerHpRatio;
+            SideTowerMaxHp = sideHp;
+            LeftTowerHpA = sideHp;
+            RightTowerHpA = sideHp;
+            LeftTowerHpB = sideHp;
+            RightTowerHpB = sideHp;
 
             Array.Clear(_cardLookup, 0, _cardLookup.Length);
             if (config != null && config.Cards != null)
@@ -115,16 +134,51 @@ namespace Lanefront.Presentation
             PlayerUnitsLost = 0;
             EnemyUnitsDestroyed = 0;
             SurgeActive = false;
+            KingAwakeA = false;
+            KingAwakeB = false;
+            CrownsA = 0;
+            CrownsB = 0;
             Phase = PresentationPhase.Countdown;
             WinnerSlot = SimConstants.NoPlayer;
             EndReason = PresentationEndReason.None;
             StateChanged?.Invoke();
         }
 
+        /// <summary>Computes per-lane deploy zone bounds dynamically including forward Pocket Unlock when an enemy lane tower falls.</summary>
+        public void GetDeployZoneBounds(int lane, out float minS, out float maxS)
+        {
+            minS = DeployZoneMin;
+            maxS = DeployZoneMax;
+            int rightLane = Mathf.Max(1, LaneCount - 1);
+            if (LocalPlayerSlot == SimConstants.OwnerA)
+            {
+                bool pocketOpen = (lane == 0 && LeftTowerHpB <= 0f) || (lane == rightLane && RightTowerHpB <= 0f);
+                if (pocketOpen)
+                {
+                    maxS = Mathf.Min(LaneLength - 2.0f, DeployZoneMax + SimConstants.PocketDeployExtensionS);
+                }
+            }
+            else
+            {
+                bool pocketOpen = (lane == 0 && LeftTowerHpA <= 0f) || (lane == rightLane && RightTowerHpA <= 0f);
+                if (pocketOpen)
+                {
+                    minS = Mathf.Max(2.0f, DeployZoneMin - SimConstants.PocketDeployExtensionS);
+                }
+            }
+        }
+
         /// <summary>Resolves static CardDefinition metadata for UI cards.</summary>
         public CardDefinition GetCardDefinition(byte cardId)
         {
             return cardId < _cardLookup.Length ? _cardLookup[cardId] : null;
+        }
+
+        /// <summary>True when the card held in hand slot 0..3 is an instant spell castable anywhere.</summary>
+        public bool IsSlotSpell(int slotIndex)
+        {
+            CardDefinition def = GetCardDefinition(GetHandCardId(slotIndex));
+            return def != null && def.Kind != CardKind.Unit;
         }
 
         /// <summary>Returns the card ID currently held in hand slot 0..3.</summary>
@@ -159,7 +213,7 @@ namespace Lanefront.Presentation
             StateChanged?.Invoke();
         }
 
-        /// <summary>Synchronizes authoritative phase, base HP, clock, and debug unit sample without allocating.</summary>
+        /// <summary>Synchronizes authoritative phase, tower HPs, clock, and debug unit sample without allocating.</summary>
         public void ApplyWorldState(
             MatchPhase simPhase,
             byte winnerSlot,
@@ -177,7 +231,14 @@ namespace Lanefront.Presentation
             ushort debugUnitId,
             float debugAuthS,
             float debugInterpS,
-            Vector3 debugWorldPos)
+            Vector3 debugWorldPos,
+            float sideMaxHp = -1f,
+            float leftHpA = -1f,
+            float rightHpA = -1f,
+            float leftHpB = -1f,
+            float rightHpB = -1f,
+            bool kingAwakeA = false,
+            bool kingAwakeB = false)
         {
             PresentationPhase prevPhase = Phase;
             Phase = (PresentationPhase)(byte)simPhase;
@@ -192,6 +253,15 @@ namespace Lanefront.Presentation
             BaseMaxHpA = baseMaxHpA;
             BaseHpB = baseHpB;
             BaseMaxHpB = baseMaxHpB;
+            if (sideMaxHp > 0f) SideTowerMaxHp = sideMaxHp;
+            if (leftHpA >= 0f) LeftTowerHpA = leftHpA;
+            if (rightHpA >= 0f) RightTowerHpA = rightHpA;
+            if (leftHpB >= 0f) LeftTowerHpB = leftHpB;
+            if (rightHpB >= 0f) RightTowerHpB = rightHpB;
+            KingAwakeA = kingAwakeA;
+            KingAwakeB = kingAwakeB;
+            CrownsA = baseHpB <= 0f ? 3 : (leftHpB <= 0f ? 1 : 0) + (rightHpB <= 0f ? 1 : 0);
+            CrownsB = baseHpA <= 0f ? 3 : (leftHpA <= 0f ? 1 : 0) + (rightHpA <= 0f ? 1 : 0);
             ActiveUnitCount = activeUnitCount;
             DebugUnitId = debugUnitId;
             DebugUnitAuthS = debugAuthS;
@@ -248,6 +318,18 @@ namespace Lanefront.Presentation
         {
             _lastSubmittedSlot = handSlot;
             _sendPlayCard?.Invoke(handSlot, lane, deployS);
+        }
+
+        /// <summary>Requests sending a quick battle emote to the opponent or triggering local AI response.</summary>
+        public void SubmitEmote(byte emoteId)
+        {
+            EmoteRequested?.Invoke(emoteId);
+        }
+
+        /// <summary>Dispatches a received or echoed battle emote cleanly to HUD subscribers.</summary>
+        public void NotifyEmoteReceived(byte senderSlot, byte emoteId)
+        {
+            EmoteReceived?.Invoke(senderSlot, emoteId);
         }
 
         byte FindSlotForCard(byte cardId)

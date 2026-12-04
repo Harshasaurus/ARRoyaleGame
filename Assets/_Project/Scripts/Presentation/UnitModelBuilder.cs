@@ -1,0 +1,409 @@
+using UnityEngine;
+
+namespace Lanefront.Presentation
+{
+    /// <summary>Articulated part transforms and material-zone slots produced by UnitModelBuilder.</summary>
+    public struct UnitRigHandles
+    {
+        public Renderer[] PrimaryParts;
+        public int PrimaryCount;
+        public Renderer[] SecondaryParts;
+        public int SecondaryCount;
+        public Renderer[] AccentParts;
+        public int AccentCount;
+
+        public Transform Spine;
+        public Transform Head;
+        public Transform ArmLeft;
+        public Transform ArmRight;
+        public Transform SpecialPivot;
+
+        public Quaternion RestArmLeftRot;
+        public Quaternion RestArmRightRot;
+        public Quaternion RestSpecialRot;
+        public Vector3 RestArmLeftPos;
+        public Vector3 RestArmRightPos;
+        public Vector3 RestSpecialPos;
+
+        public float BasePadScale;
+        public float HealthBarHeight;
+    }
+
+    /// <summary>Builds detailed multi-part procedural 3D tabletop miniatures for all 9 unit archetypes cleanly without rigged assets.</summary>
+    public static class UnitModelBuilder
+    {
+        static readonly Color SteelColor = new Color(0.62f, 0.66f, 0.72f);
+        static readonly Color DarkIronColor = new Color(0.24f, 0.27f, 0.32f);
+        static readonly Color GoldTrimColor = new Color(0.95f, 0.76f, 0.24f);
+        static readonly Color SkinWarmColor = new Color(0.92f, 0.76f, 0.62f);
+        static readonly Color GoblinGreenColor = new Color(0.36f, 0.74f, 0.30f);
+        static readonly Color LeatherColor = new Color(0.45f, 0.28f, 0.16f);
+        static readonly Color OakWoodColor = new Color(0.52f, 0.34f, 0.19f);
+        static readonly Color HealGlowColor = new Color(0.28f, 0.96f, 0.56f);
+        static readonly Color EmberGlowColor = new Color(1.00f, 0.52f, 0.12f);
+
+        /// <summary>Constructs the complete articulated 3D miniature hierarchy for defId (0..7) beneath visualPivot.</summary>
+        public static void BuildArchetypeModel(
+            Transform visualPivot,
+            byte defId,
+            Color teamColor,
+            Color unitTint,
+            MaterialPropertyBlock block,
+            out UnitRigHandles rig)
+        {
+            rig = new UnitRigHandles
+            {
+                PrimaryParts = new Renderer[6],
+                SecondaryParts = new Renderer[6],
+                AccentParts = new Renderer[6],
+                BasePadScale = 0.68f,
+                HealthBarHeight = 1.45f
+            };
+
+            Material litMat = MiniVisualMaterials.GetSharedOpaqueLit();
+            Color armorPrimary = Color.Lerp(unitTint, teamColor, 0.42f);
+            Color clothAccent = Color.Lerp(teamColor, Color.white, 0.15f);
+
+            var spineGo = new GameObject("Spine");
+            spineGo.transform.SetParent(visualPivot, false);
+            rig.Spine = spineGo.transform;
+
+            switch (defId)
+            {
+                case 0: BuildFootman(ref rig, spineGo.transform, litMat, block, armorPrimary, clothAccent); break;
+                case 1: BuildArcher(ref rig, spineGo.transform, litMat, block, armorPrimary, clothAccent); break;
+                case 2: BuildSwarm(ref rig, spineGo.transform, litMat, block, armorPrimary, clothAccent); break;
+                case 3: BuildBulwark(ref rig, spineGo.transform, litMat, block, armorPrimary, clothAccent); break;
+                case 4: BuildSkyraider(ref rig, spineGo.transform, litMat, block, armorPrimary, clothAccent); break;
+                case 5: BuildMender(ref rig, spineGo.transform, litMat, block, armorPrimary, clothAccent); break;
+                case 6: BuildMortar(ref rig, spineGo.transform, litMat, block, armorPrimary, clothAccent); break;
+                case 7: BuildWarlord(ref rig, spineGo.transform, litMat, block, armorPrimary, clothAccent); break;
+                case 8:
+                default: BuildLancer(ref rig, spineGo.transform, litMat, block, armorPrimary, clothAccent); break;
+            }
+
+            if (rig.ArmLeft != null) { rig.RestArmLeftPos = rig.ArmLeft.localPosition; rig.RestArmLeftRot = rig.ArmLeft.localRotation; }
+            if (rig.ArmRight != null) { rig.RestArmRightPos = rig.ArmRight.localPosition; rig.RestArmRightRot = rig.ArmRight.localRotation; }
+            if (rig.SpecialPivot != null) { rig.RestSpecialPos = rig.SpecialPivot.localPosition; rig.RestSpecialRot = rig.SpecialPivot.localRotation; }
+        }
+
+        // 0: Armored Knight Footman (helmet plume, steel cuirass, buckler shield, broadsword, cape)
+        static void BuildFootman(ref UnitRigHandles rig, Transform root, Material mat, MaterialPropertyBlock block, Color primary, Color team)
+        {
+            rig.BasePadScale = 0.68f;
+            rig.HealthBarHeight = 1.48f;
+
+            // Boots + Greaves
+            AddPart(root, "BootL", PrimitiveType.Cube, new Vector3(-0.10f, 0.09f, 0f), new Vector3(0.11f, 0.18f, 0.18f), Quaternion.identity, mat, block, DarkIronColor);
+            AddPart(root, "BootR", PrimitiveType.Cube, new Vector3(0.10f, 0.09f, 0f), new Vector3(0.11f, 0.18f, 0.18f), Quaternion.identity, mat, block, DarkIronColor);
+            // Torso Breastplate + Belt
+            AddPrimary(ref rig, root, "Cuirass", PrimitiveType.Cylinder, new Vector3(0f, 0.38f, 0f), new Vector3(0.34f, 0.20f, 0.26f), Quaternion.identity, mat, block, SteelColor);
+            AddSecondary(ref rig, root, "Tabard", PrimitiveType.Cube, new Vector3(0f, 0.34f, 0.03f), new Vector3(0.24f, 0.34f, 0.26f), Quaternion.identity, mat, block, team);
+            AddPart(root, "Cape", PrimitiveType.Cube, new Vector3(0f, 0.34f, -0.17f), new Vector3(0.32f, 0.42f, 0.05f), Quaternion.Euler(10f, 0f, 0f), mat, block, team);
+            // Shoulder Pauldrons
+            AddSecondary(ref rig, root, "PauldronL", PrimitiveType.Sphere, new Vector3(-0.22f, 0.50f, 0f), new Vector3(0.18f, 0.16f, 0.20f), Quaternion.identity, mat, block, primary);
+            AddSecondary(ref rig, root, "PauldronR", PrimitiveType.Sphere, new Vector3(0.22f, 0.50f, 0f), new Vector3(0.18f, 0.16f, 0.20f), Quaternion.identity, mat, block, primary);
+
+            // Helmet + Visor + Crest Plume
+            var head = MakePivot(root, "Head", new Vector3(0f, 0.68f, 0f));
+            rig.Head = head;
+            AddPart(head, "Helm", PrimitiveType.Sphere, Vector3.zero, new Vector3(0.27f, 0.28f, 0.28f), Quaternion.identity, mat, block, SteelColor);
+            AddPart(head, "Visor", PrimitiveType.Cube, new Vector3(0f, -0.02f, 0.12f), new Vector3(0.18f, 0.08f, 0.08f), Quaternion.identity, mat, block, DarkIronColor);
+            AddAccent(ref rig, head, "Plume", PrimitiveType.Cube, new Vector3(0f, 0.16f, -0.04f), new Vector3(0.06f, 0.14f, 0.26f), Quaternion.Euler(-12f, 0f, 0f), mat, block, team);
+
+            // Left Arm: Round Bossed Shield
+            var armL = MakePivot(root, "ArmL", new Vector3(-0.26f, 0.40f, 0.10f));
+            rig.ArmLeft = armL;
+            AddAccent(ref rig, armL, "ShieldRim", PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.06f), new Vector3(0.36f, 0.04f, 0.36f), Quaternion.Euler(85f, 0f, 0f), mat, block, team);
+            AddPart(armL, "ShieldBoss", PrimitiveType.Sphere, new Vector3(0f, 0f, 0.10f), new Vector3(0.12f, 0.12f, 0.08f), Quaternion.identity, mat, block, GoldTrimColor);
+
+            // Right Arm: Broadsword
+            var armR = MakePivot(root, "ArmR", new Vector3(0.25f, 0.40f, 0.06f));
+            rig.ArmRight = armR;
+            AddPart(armR, "Hilt", PrimitiveType.Cylinder, new Vector3(0f, 0.02f, 0.10f), new Vector3(0.05f, 0.08f, 0.05f), Quaternion.Euler(70f, 0f, 0f), mat, block, GoldTrimColor);
+            AddPart(armR, "Crossguard", PrimitiveType.Cube, new Vector3(0f, 0.05f, 0.15f), new Vector3(0.18f, 0.04f, 0.04f), Quaternion.identity, mat, block, GoldTrimColor);
+            AddPart(armR, "Blade", PrimitiveType.Cube, new Vector3(0f, 0.22f, 0.22f), new Vector3(0.05f, 0.42f, 0.09f), Quaternion.Euler(22f, 0f, 0f), mat, block, SteelColor);
+        }
+
+        // 1: Elven Ranger Archer (hooded cowl, quiver of arrows, recurve bow, nimble boots)
+        static void BuildArcher(ref UnitRigHandles rig, Transform root, Material mat, MaterialPropertyBlock block, Color primary, Color team)
+        {
+            rig.BasePadScale = 0.62f;
+            rig.HealthBarHeight = 1.44f;
+
+            AddPart(root, "BootL", PrimitiveType.Capsule, new Vector3(-0.08f, 0.12f, 0f), new Vector3(0.09f, 0.13f, 0.11f), Quaternion.identity, mat, block, LeatherColor);
+            AddPart(root, "BootR", PrimitiveType.Capsule, new Vector3(0.08f, 0.12f, 0f), new Vector3(0.09f, 0.13f, 0.11f), Quaternion.identity, mat, block, LeatherColor);
+            AddPrimary(ref rig, root, "Tunic", PrimitiveType.Cylinder, new Vector3(0f, 0.37f, 0f), new Vector3(0.26f, 0.21f, 0.22f), Quaternion.identity, mat, block, primary);
+            AddSecondary(ref rig, root, "Cloak", PrimitiveType.Cube, new Vector3(0f, 0.36f, -0.14f), new Vector3(0.26f, 0.40f, 0.06f), Quaternion.Euler(14f, 0f, 0f), mat, block, team);
+            AddPart(root, "Quiver", PrimitiveType.Cylinder, new Vector3(-0.10f, 0.46f, -0.18f), new Vector3(0.09f, 0.18f, 0.09f), Quaternion.Euler(-18f, 0f, -15f), mat, block, LeatherColor);
+
+            var head = MakePivot(root, "Head", new Vector3(0f, 0.66f, 0f));
+            rig.Head = head;
+            AddPart(head, "Face", PrimitiveType.Sphere, new Vector3(0f, -0.01f, 0.03f), new Vector3(0.20f, 0.22f, 0.20f), Quaternion.identity, mat, block, SkinWarmColor);
+            AddAccent(ref rig, head, "Hood", PrimitiveType.Sphere, new Vector3(0f, 0.03f, -0.02f), new Vector3(0.25f, 0.25f, 0.26f), Quaternion.identity, mat, block, team);
+            AddAccent(ref rig, head, "HoodTip", PrimitiveType.Capsule, new Vector3(0f, 0.12f, -0.12f), new Vector3(0.11f, 0.12f, 0.11f), Quaternion.Euler(-55f, 0f, 0f), mat, block, team);
+
+            // Bow Arm (Left forward)
+            var armL = MakePivot(root, "ArmL", new Vector3(0.06f, 0.44f, 0.20f));
+            rig.ArmLeft = armL;
+            AddPart(armL, "BowUpper", PrimitiveType.Capsule, new Vector3(0f, 0.18f, 0.06f), new Vector3(0.045f, 0.20f, 0.045f), Quaternion.Euler(-22f, 0f, 0f), mat, block, OakWoodColor);
+            AddPart(armL, "BowLower", PrimitiveType.Capsule, new Vector3(0f, -0.18f, 0.06f), new Vector3(0.045f, 0.20f, 0.045f), Quaternion.Euler(22f, 0f, 0f), mat, block, OakWoodColor);
+            AddPart(armL, "NockedArrow", PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.10f), new Vector3(0.025f, 0.22f, 0.025f), Quaternion.Euler(90f, 0f, 0f), mat, block, GoldTrimColor);
+        }
+
+        // 2: Goblin Swarm Raider (pointed ears, jagged twin daggers, hunched speedster)
+        static void BuildSwarm(ref UnitRigHandles rig, Transform root, Material mat, MaterialPropertyBlock block, Color primary, Color team)
+        {
+            rig.BasePadScale = 0.50f;
+            rig.HealthBarHeight = 1.05f;
+
+            AddPart(root, "FootL", PrimitiveType.Cube, new Vector3(-0.08f, 0.06f, 0.03f), new Vector3(0.09f, 0.10f, 0.14f), Quaternion.identity, mat, block, GoblinGreenColor);
+            AddPart(root, "FootR", PrimitiveType.Cube, new Vector3(0.08f, 0.06f, 0.03f), new Vector3(0.09f, 0.10f, 0.14f), Quaternion.identity, mat, block, GoblinGreenColor);
+            AddPrimary(ref rig, root, "Body", PrimitiveType.Sphere, new Vector3(0f, 0.24f, 0f), new Vector3(0.24f, 0.26f, 0.22f), Quaternion.identity, mat, block, team);
+
+            var head = MakePivot(root, "Head", new Vector3(0f, 0.42f, 0.07f));
+            rig.Head = head;
+            AddPart(head, "Cranium", PrimitiveType.Sphere, Vector3.zero, new Vector3(0.21f, 0.19f, 0.21f), Quaternion.identity, mat, block, GoblinGreenColor);
+            AddPart(head, "EarL", PrimitiveType.Capsule, new Vector3(-0.14f, 0.03f, -0.02f), new Vector3(0.05f, 0.10f, 0.04f), Quaternion.Euler(0f, 0f, 65f), mat, block, GoblinGreenColor);
+            AddPart(head, "EarR", PrimitiveType.Capsule, new Vector3(0.14f, 0.03f, -0.02f), new Vector3(0.05f, 0.10f, 0.04f), Quaternion.Euler(0f, 0f, -65f), mat, block, GoblinGreenColor);
+            AddPart(head, "Bandana", PrimitiveType.Cylinder, new Vector3(0f, 0.06f, 0f), new Vector3(0.21f, 0.04f, 0.21f), Quaternion.identity, mat, block, team);
+
+            var armL = MakePivot(root, "ArmL", new Vector3(-0.16f, 0.26f, 0.08f));
+            rig.ArmLeft = armL;
+            AddPart(armL, "DaggerL", PrimitiveType.Cube, new Vector3(0f, 0.03f, 0.12f), new Vector3(0.03f, 0.06f, 0.22f), Quaternion.Euler(-12f, 0f, 0f), mat, block, SteelColor);
+
+            var armR = MakePivot(root, "ArmR", new Vector3(0.16f, 0.26f, 0.08f));
+            rig.ArmRight = armR;
+            AddPart(armR, "DaggerR", PrimitiveType.Cube, new Vector3(0f, 0.03f, 0.12f), new Vector3(0.03f, 0.06f, 0.22f), Quaternion.Euler(-12f, 0f, 0f), mat, block, SteelColor);
+        }
+
+        // 3: Heavy Colossus Bulwark (massive armored torso, horned helm, huge tower shield, heavy siege mace)
+        static void BuildBulwark(ref UnitRigHandles rig, Transform root, Material mat, MaterialPropertyBlock block, Color primary, Color team)
+        {
+            rig.BasePadScale = 0.94f;
+            rig.HealthBarHeight = 1.75f;
+
+            AddPart(root, "GreaveL", PrimitiveType.Cylinder, new Vector3(-0.16f, 0.14f, 0f), new Vector3(0.18f, 0.14f, 0.18f), Quaternion.identity, mat, block, DarkIronColor);
+            AddPart(root, "GreaveR", PrimitiveType.Cylinder, new Vector3(0.16f, 0.14f, 0f), new Vector3(0.18f, 0.14f, 0.18f), Quaternion.identity, mat, block, DarkIronColor);
+            AddPrimary(ref rig, root, "Chestplate", PrimitiveType.Cylinder, new Vector3(0f, 0.48f, -0.02f), new Vector3(0.54f, 0.26f, 0.42f), Quaternion.identity, mat, block, SteelColor);
+            AddSecondary(ref rig, root, "PauldronL", PrimitiveType.Sphere, new Vector3(-0.34f, 0.64f, 0f), new Vector3(0.24f, 0.22f, 0.24f), Quaternion.identity, mat, block, team);
+            AddSecondary(ref rig, root, "PauldronR", PrimitiveType.Sphere, new Vector3(0.34f, 0.64f, 0f), new Vector3(0.24f, 0.22f, 0.24f), Quaternion.identity, mat, block, team);
+
+            var head = MakePivot(root, "Head", new Vector3(0f, 0.88f, 0f));
+            rig.Head = head;
+            AddPart(head, "GreatHelm", PrimitiveType.Cylinder, Vector3.zero, new Vector3(0.30f, 0.16f, 0.30f), Quaternion.identity, mat, block, DarkIronColor);
+            AddPart(head, "BrowTrim", PrimitiveType.Cube, new Vector3(0f, 0.04f, 0.14f), new Vector3(0.24f, 0.06f, 0.06f), Quaternion.identity, mat, block, GoldTrimColor);
+
+            // Colossal Front Tower Shield
+            var armL = MakePivot(root, "ArmL", new Vector3(-0.08f, 0.46f, 0.30f));
+            rig.ArmLeft = armL;
+            AddAccent(ref rig, armL, "TowerShield", PrimitiveType.Cube, Vector3.zero, new Vector3(0.62f, 0.66f, 0.08f), Quaternion.identity, mat, block, team);
+            AddPart(armL, "ShieldTrim", PrimitiveType.Cube, new Vector3(0f, 0f, 0.04f), new Vector3(0.66f, 0.12f, 0.04f), Quaternion.identity, mat, block, GoldTrimColor);
+
+            // Studded Siege Mace
+            var armR = MakePivot(root, "ArmR", new Vector3(0.38f, 0.48f, 0.08f));
+            rig.ArmRight = armR;
+            AddPart(armR, "Shaft", PrimitiveType.Cylinder, new Vector3(0f, 0.12f, 0.08f), new Vector3(0.06f, 0.24f, 0.06f), Quaternion.Euler(20f, 0f, 0f), mat, block, OakWoodColor);
+            AddPart(armR, "MaceHead", PrimitiveType.Sphere, new Vector3(0f, 0.32f, 0.16f), new Vector3(0.22f, 0.22f, 0.22f), Quaternion.identity, mat, block, SteelColor);
+        }
+
+        // 4: Skyraider Winged Ace (glider fuselage rider + wide flapping feathered wings + aviator goggles + nose blaster)
+        static void BuildSkyraider(ref UnitRigHandles rig, Transform root, Material mat, MaterialPropertyBlock block, Color primary, Color team)
+        {
+            rig.BasePadScale = 0.66f;
+            rig.HealthBarHeight = 1.15f;
+
+            AddPrimary(ref rig, root, "Fuselage", PrimitiveType.Capsule, new Vector3(0f, 0.24f, 0f), new Vector3(0.24f, 0.30f, 0.24f), Quaternion.Euler(85f, 0f, 0f), mat, block, primary);
+            AddSecondary(ref rig, root, "TailFin", PrimitiveType.Cube, new Vector3(0f, 0.32f, -0.28f), new Vector3(0.05f, 0.20f, 0.16f), Quaternion.Euler(-20f, 0f, 0f), mat, block, team);
+
+            var head = MakePivot(root, "Head", new Vector3(0f, 0.42f, 0.12f));
+            rig.Head = head;
+            AddPart(head, "AviatorCap", PrimitiveType.Sphere, Vector3.zero, new Vector3(0.22f, 0.22f, 0.22f), Quaternion.identity, mat, block, LeatherColor);
+            AddPart(head, "Goggles", PrimitiveType.Cube, new Vector3(0f, 0.02f, 0.10f), new Vector3(0.18f, 0.07f, 0.06f), Quaternion.identity, mat, block, GoldTrimColor);
+            AddAccent(ref rig, head, "Scarf", PrimitiveType.Cube, new Vector3(0f, -0.06f, -0.18f), new Vector3(0.10f, 0.05f, 0.26f), Quaternion.Euler(10f, 0f, 0f), mat, block, team);
+
+            var wingL = MakePivot(root, "ArmL", new Vector3(-0.14f, 0.28f, 0.02f));
+            rig.ArmLeft = wingL;
+            AddAccent(ref rig, wingL, "WingL", PrimitiveType.Cube, new Vector3(-0.28f, 0f, -0.04f), new Vector3(0.56f, 0.05f, 0.24f), Quaternion.Euler(0f, -12f, 0f), mat, block, team);
+            AddPart(wingL, "StrutL", PrimitiveType.Cube, new Vector3(-0.26f, 0.03f, 0.08f), new Vector3(0.52f, 0.04f, 0.05f), Quaternion.Euler(0f, -12f, 0f), mat, block, GoldTrimColor);
+
+            var wingR = MakePivot(root, "ArmR", new Vector3(0.14f, 0.28f, 0.02f));
+            rig.ArmRight = wingR;
+            AddAccent(ref rig, wingR, "WingR", PrimitiveType.Cube, new Vector3(0.28f, 0f, -0.04f), new Vector3(0.56f, 0.05f, 0.24f), Quaternion.Euler(0f, 12f, 0f), mat, block, team);
+            AddPart(wingR, "StrutR", PrimitiveType.Cube, new Vector3(0.26f, 0.03f, 0.08f), new Vector3(0.52f, 0.04f, 0.05f), Quaternion.Euler(0f, 12f, 0f), mat, block, GoldTrimColor);
+        }
+
+        // 5: Mender Radiant Cleric (layered robes, spinning golden halo crest, emerald healing staff)
+        static void BuildMender(ref UnitRigHandles rig, Transform root, Material mat, MaterialPropertyBlock block, Color primary, Color team)
+        {
+            rig.BasePadScale = 0.66f;
+            rig.HealthBarHeight = 1.50f;
+
+            AddPrimary(ref rig, root, "RobeLower", PrimitiveType.Cylinder, new Vector3(0f, 0.22f, 0f), new Vector3(0.38f, 0.22f, 0.38f), Quaternion.identity, mat, block, primary);
+            AddSecondary(ref rig, root, "Mantle", PrimitiveType.Cylinder, new Vector3(0f, 0.44f, 0f), new Vector3(0.28f, 0.15f, 0.26f), Quaternion.identity, mat, block, team);
+            AddPart(root, "Sash", PrimitiveType.Cube, new Vector3(0f, 0.36f, 0.14f), new Vector3(0.14f, 0.30f, 0.06f), Quaternion.identity, mat, block, GoldTrimColor);
+
+            var head = MakePivot(root, "Head", new Vector3(0f, 0.68f, 0f));
+            rig.Head = head;
+            AddPart(head, "Face", PrimitiveType.Sphere, new Vector3(0f, 0f, 0.03f), new Vector3(0.21f, 0.22f, 0.21f), Quaternion.identity, mat, block, SkinWarmColor);
+            AddAccent(ref rig, head, "Veil", PrimitiveType.Sphere, new Vector3(0f, 0.02f, -0.03f), new Vector3(0.25f, 0.25f, 0.25f), Quaternion.identity, mat, block, team);
+
+            var halo = MakePivot(root, "SpecialPivot", new Vector3(0f, 0.96f, -0.04f));
+            rig.SpecialPivot = halo;
+            AddPart(halo, "HaloBarA", PrimitiveType.Cube, Vector3.zero, new Vector3(0.40f, 0.05f, 0.06f), Quaternion.identity, mat, block, GoldTrimColor);
+            AddPart(halo, "HaloBarB", PrimitiveType.Cube, Vector3.zero, new Vector3(0.06f, 0.05f, 0.40f), Quaternion.identity, mat, block, GoldTrimColor);
+            AddPart(halo, "HaloJewel", PrimitiveType.Sphere, new Vector3(0f, 0.04f, 0f), new Vector3(0.10f, 0.10f, 0.10f), Quaternion.identity, mat, block, HealGlowColor);
+
+            var staffArm = MakePivot(root, "ArmR", new Vector3(0.22f, 0.40f, 0.12f));
+            rig.ArmRight = staffArm;
+            AddPart(staffArm, "StaffRod", PrimitiveType.Cylinder, new Vector3(0f, 0.08f, 0f), new Vector3(0.05f, 0.34f, 0.05f), Quaternion.identity, mat, block, GoldTrimColor);
+            AddPart(staffArm, "HealOrb", PrimitiveType.Sphere, new Vector3(0f, 0.44f, 0f), new Vector3(0.16f, 0.16f, 0.16f), Quaternion.identity, mat, block, HealGlowColor);
+        }
+
+        // 6: Mortar Siege Bombardier (oak gun carriage, 4 iron wheels, brass-ringed angled iron cannon barrel, stacked shells)
+        static void BuildMortar(ref UnitRigHandles rig, Transform root, Material mat, MaterialPropertyBlock block, Color primary, Color team)
+        {
+            rig.BasePadScale = 0.80f;
+            rig.HealthBarHeight = 1.38f;
+
+            AddPart(root, "Carriage", PrimitiveType.Cube, new Vector3(0f, 0.20f, -0.02f), new Vector3(0.46f, 0.16f, 0.52f), Quaternion.identity, mat, block, OakWoodColor);
+            AddSecondary(ref rig, root, "FrontPlate", PrimitiveType.Cube, new Vector3(0f, 0.26f, 0.24f), new Vector3(0.48f, 0.24f, 0.06f), Quaternion.identity, mat, block, team);
+
+            // 4 Wheels
+            AddPart(root, "WheelFL", PrimitiveType.Cylinder, new Vector3(-0.27f, 0.14f, 0.16f), new Vector3(0.26f, 0.05f, 0.26f), Quaternion.Euler(0f, 0f, 90f), mat, block, DarkIronColor);
+            AddPart(root, "WheelFR", PrimitiveType.Cylinder, new Vector3(0.27f, 0.14f, 0.16f), new Vector3(0.26f, 0.05f, 0.26f), Quaternion.Euler(0f, 0f, 90f), mat, block, DarkIronColor);
+            AddPart(root, "WheelBL", PrimitiveType.Cylinder, new Vector3(-0.27f, 0.14f, -0.18f), new Vector3(0.26f, 0.05f, 0.26f), Quaternion.Euler(0f, 0f, 90f), mat, block, DarkIronColor);
+            AddPart(root, "WheelBR", PrimitiveType.Cylinder, new Vector3(0.27f, 0.14f, -0.18f), new Vector3(0.26f, 0.05f, 0.26f), Quaternion.Euler(0f, 0f, 90f), mat, block, DarkIronColor);
+
+            // Angled Brass-Trimmed Cannon Barrel
+            var barrelPivot = MakePivot(root, "SpecialPivot", new Vector3(0f, 0.30f, -0.02f));
+            barrelPivot.localRotation = Quaternion.Euler(40f, 0f, 0f);
+            rig.SpecialPivot = barrelPivot;
+            AddPart(barrelPivot, "CannonTube", PrimitiveType.Cylinder, new Vector3(0f, 0.18f, 0f), new Vector3(0.26f, 0.26f, 0.26f), Quaternion.identity, mat, block, DarkIronColor);
+            AddPart(barrelPivot, "MuzzleRim", PrimitiveType.Cylinder, new Vector3(0f, 0.40f, 0f), new Vector3(0.31f, 0.05f, 0.31f), Quaternion.identity, mat, block, GoldTrimColor);
+            AddPart(barrelPivot, "FuseSpark", PrimitiveType.Sphere, new Vector3(0f, -0.06f, -0.12f), new Vector3(0.09f, 0.09f, 0.09f), Quaternion.identity, mat, block, EmberGlowColor);
+        }
+
+        // 7: Crowned Warlord Champion (fur mantle, horned gold crown, spiked gauntlets, giant twin-blade axe)
+        static void BuildWarlord(ref UnitRigHandles rig, Transform root, Material mat, MaterialPropertyBlock block, Color primary, Color team)
+        {
+            rig.BasePadScale = 0.96f;
+            rig.HealthBarHeight = 1.88f;
+
+            AddPart(root, "BootL", PrimitiveType.Cube, new Vector3(-0.15f, 0.13f, 0f), new Vector3(0.16f, 0.26f, 0.20f), Quaternion.identity, mat, block, DarkIronColor);
+            AddPart(root, "BootR", PrimitiveType.Cube, new Vector3(0.15f, 0.13f, 0f), new Vector3(0.16f, 0.26f, 0.20f), Quaternion.identity, mat, block, DarkIronColor);
+            AddPrimary(ref rig, root, "Torso", PrimitiveType.Cylinder, new Vector3(0f, 0.50f, 0f), new Vector3(0.50f, 0.26f, 0.38f), Quaternion.identity, mat, block, team);
+            AddPart(root, "FurMantle", PrimitiveType.Sphere, new Vector3(0f, 0.68f, -0.06f), new Vector3(0.58f, 0.18f, 0.36f), Quaternion.identity, mat, block, LeatherColor);
+            AddPart(root, "ShoulderL", PrimitiveType.Sphere, new Vector3(-0.34f, 0.66f, 0f), new Vector3(0.24f, 0.24f, 0.24f), Quaternion.identity, mat, block, DarkIronColor);
+            AddPart(root, "ShoulderR", PrimitiveType.Sphere, new Vector3(0.34f, 0.66f, 0f), new Vector3(0.24f, 0.24f, 0.24f), Quaternion.identity, mat, block, DarkIronColor);
+
+            var head = MakePivot(root, "Head", new Vector3(0f, 0.92f, 0f));
+            rig.Head = head;
+            AddPart(head, "Helm", PrimitiveType.Sphere, Vector3.zero, new Vector3(0.30f, 0.30f, 0.30f), Quaternion.identity, mat, block, DarkIronColor);
+            AddPart(head, "Crown", PrimitiveType.Cylinder, new Vector3(0f, 0.14f, 0f), new Vector3(0.26f, 0.06f, 0.26f), Quaternion.identity, mat, block, GoldTrimColor);
+            AddPart(head, "HornL", PrimitiveType.Capsule, new Vector3(-0.18f, 0.16f, 0f), new Vector3(0.06f, 0.12f, 0.06f), Quaternion.Euler(0f, 0f, 35f), mat, block, GoldTrimColor);
+            AddPart(head, "HornR", PrimitiveType.Capsule, new Vector3(0.18f, 0.16f, 0f), new Vector3(0.06f, 0.12f, 0.06f), Quaternion.Euler(0f, 0f, -35f), mat, block, GoldTrimColor);
+
+            var armL = MakePivot(root, "ArmL", new Vector3(-0.36f, 0.48f, 0.10f));
+            rig.ArmLeft = armL;
+            AddPart(armL, "Gauntlet", PrimitiveType.Cube, Vector3.zero, new Vector3(0.16f, 0.22f, 0.16f), Quaternion.identity, mat, block, DarkIronColor);
+
+            var armR = MakePivot(root, "ArmR", new Vector3(0.38f, 0.50f, 0.10f));
+            rig.ArmRight = armR;
+            AddPart(armR, "AxeShaft", PrimitiveType.Cylinder, new Vector3(0f, 0.16f, 0.12f), new Vector3(0.06f, 0.38f, 0.06f), Quaternion.Euler(24f, 0f, 0f), mat, block, OakWoodColor);
+            AddPart(armR, "AxeBladeA", PrimitiveType.Cube, new Vector3(0f, 0.40f, 0.28f), new Vector3(0.06f, 0.28f, 0.32f), Quaternion.Euler(24f, 0f, 0f), mat, block, SteelColor);
+            AddPart(armR, "AxeEdge", PrimitiveType.Cube, new Vector3(0f, 0.40f, 0.32f), new Vector3(0.07f, 0.24f, 0.10f), Quaternion.Euler(24f, 0f, 0f), mat, block, GoldTrimColor);
+        }
+
+        // 8: Agile Royal Lancer (swift armored charger knight with spiked kite shield, gold helm crest, and couched jousting lance)
+        static void BuildLancer(ref UnitRigHandles rig, Transform root, Material mat, MaterialPropertyBlock block, Color primary, Color team)
+        {
+            rig.BasePadScale = 0.72f;
+            rig.HealthBarHeight = 1.62f;
+
+            // Armored Stride Greaves
+            AddPart(root, "BootL", PrimitiveType.Cube, new Vector3(-0.11f, 0.10f, 0f), new Vector3(0.10f, 0.20f, 0.18f), Quaternion.identity, mat, block, DarkIronColor);
+            AddPart(root, "BootR", PrimitiveType.Cube, new Vector3(0.11f, 0.10f, 0f), new Vector3(0.10f, 0.20f, 0.18f), Quaternion.identity, mat, block, DarkIronColor);
+            // Gold-trimmed Cuirass + Team Surcoat
+            AddPrimary(ref rig, root, "Cuirass", PrimitiveType.Cylinder, new Vector3(0f, 0.41f, 0f), new Vector3(0.32f, 0.22f, 0.24f), Quaternion.identity, mat, block, GoldTrimColor);
+            AddSecondary(ref rig, root, "Surcoat", PrimitiveType.Cube, new Vector3(0f, 0.37f, 0.02f), new Vector3(0.22f, 0.34f, 0.25f), Quaternion.identity, mat, block, team);
+            AddAccent(ref rig, root, "Cape", PrimitiveType.Cube, new Vector3(0f, 0.38f, -0.15f), new Vector3(0.28f, 0.36f, 0.04f), Quaternion.Euler(14f, 0f, 0f), mat, block, team);
+            AddPart(root, "PauldronL", PrimitiveType.Sphere, new Vector3(-0.22f, 0.56f, 0f), new Vector3(0.14f, 0.14f, 0.14f), Quaternion.identity, mat, block, GoldTrimColor);
+            AddPart(root, "PauldronR", PrimitiveType.Sphere, new Vector3(0.22f, 0.56f, 0f), new Vector3(0.14f, 0.14f, 0.14f), Quaternion.identity, mat, block, GoldTrimColor);
+
+            var head = MakePivot(root, "Head", new Vector3(0f, 0.72f, 0f));
+            rig.Head = head;
+            AddPart(head, "Helm", PrimitiveType.Capsule, Vector3.zero, new Vector3(0.20f, 0.14f, 0.20f), Quaternion.identity, mat, block, SteelColor);
+            AddPart(head, "Visor", PrimitiveType.Cube, new Vector3(0f, 0.01f, 0.09f), new Vector3(0.16f, 0.05f, 0.06f), Quaternion.identity, mat, block, DarkIronColor);
+            AddAccent(ref rig, head, "Plume", PrimitiveType.Capsule, new Vector3(0f, 0.16f, -0.04f), new Vector3(0.08f, 0.14f, 0.18f), Quaternion.Euler(-28f, 0f, 0f), mat, block, GoldTrimColor);
+
+            var armL = MakePivot(root, "ArmL", new Vector3(-0.23f, 0.46f, 0.08f));
+            rig.ArmLeft = armL;
+            AddSecondary(ref rig, armL, "KiteShield", PrimitiveType.Cube, new Vector3(-0.04f, -0.02f, 0.10f), new Vector3(0.06f, 0.34f, 0.24f), Quaternion.Euler(0f, 18f, 0f), mat, block, team);
+            AddPart(armL, "ShieldBoss", PrimitiveType.Sphere, new Vector3(-0.07f, -0.01f, 0.11f), new Vector3(0.07f, 0.12f, 0.12f), Quaternion.identity, mat, block, GoldTrimColor);
+
+            var armR = MakePivot(root, "ArmR", new Vector3(0.24f, 0.48f, 0.06f));
+            rig.ArmRight = armR;
+            AddPart(armR, "LanceGrip", PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.14f), new Vector3(0.045f, 0.24f, 0.045f), Quaternion.Euler(78f, 0f, 0f), mat, block, OakWoodColor);
+            AddPart(armR, "LanceCone", PrimitiveType.Cylinder, new Vector3(0f, 0.07f, 0.44f), new Vector3(0.08f, 0.26f, 0.08f), Quaternion.Euler(78f, 0f, 0f), mat, block, GoldTrimColor);
+            AddPart(armR, "LanceTip", PrimitiveType.Capsule, new Vector3(0f, 0.13f, 0.68f), new Vector3(0.04f, 0.14f, 0.04f), Quaternion.Euler(78f, 0f, 0f), mat, block, SteelColor);
+        }
+
+        static Transform MakePivot(Transform parent, string name, Vector3 localPos)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            return go.transform;
+        }
+
+        static Renderer AddPart(
+            Transform parent,
+            string partName,
+            PrimitiveType type,
+            Vector3 localPos,
+            Vector3 localScale,
+            Quaternion localRot,
+            Material mat,
+            MaterialPropertyBlock block,
+            Color color)
+        {
+            GameObject go = GameObject.CreatePrimitive(type);
+            go.name = partName;
+            Collider col = go.GetComponent<Collider>();
+            if (col != null)
+            {
+                if (Application.isPlaying) Object.Destroy(col);
+                else Object.DestroyImmediate(col);
+            }
+
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localRotation = localRot;
+            go.transform.localScale = localScale;
+
+            Renderer r = go.GetComponent<MeshRenderer>();
+            r.sharedMaterial = mat;
+            MiniVisualMaterials.SetRendererColor(r, block, color);
+            return r;
+        }
+
+        static void AddPrimary(ref UnitRigHandles rig, Transform p, string n, PrimitiveType t, Vector3 lp, Vector3 ls, Quaternion lr, Material m, MaterialPropertyBlock b, Color c)
+        {
+            Renderer r = AddPart(p, n, t, lp, ls, lr, m, b, c);
+            if (rig.PrimaryCount < rig.PrimaryParts.Length) rig.PrimaryParts[rig.PrimaryCount++] = r;
+        }
+
+        static void AddSecondary(ref UnitRigHandles rig, Transform p, string n, PrimitiveType t, Vector3 lp, Vector3 ls, Quaternion lr, Material m, MaterialPropertyBlock b, Color c)
+        {
+            Renderer r = AddPart(p, n, t, lp, ls, lr, m, b, c);
+            if (rig.SecondaryCount < rig.SecondaryParts.Length) rig.SecondaryParts[rig.SecondaryCount++] = r;
+        }
+
+        static void AddAccent(ref UnitRigHandles rig, Transform p, string n, PrimitiveType t, Vector3 lp, Vector3 ls, Quaternion lr, Material m, MaterialPropertyBlock b, Color c)
+        {
+            Renderer r = AddPart(p, n, t, lp, ls, lr, m, b, c);
+            if (rig.AccentCount < rig.AccentParts.Length) rig.AccentParts[rig.AccentCount++] = r;
+        }
+    }
+}

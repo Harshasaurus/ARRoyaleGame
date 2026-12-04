@@ -41,6 +41,16 @@ namespace Lanefront.Net
         public float BaseMaxHpA { get; private set; }
         public float BaseHpB { get; private set; }
         public float BaseMaxHpB { get; private set; }
+        public float SideTowerMaxHp { get; private set; }
+        public float LeftTowerHpA { get; private set; }
+        public float RightTowerHpA { get; private set; }
+        public float LeftTowerHpB { get; private set; }
+        public float RightTowerHpB { get; private set; }
+        public bool KingAwakeA { get; private set; }
+        public bool KingAwakeB { get; private set; }
+
+        public int CrownsA => BaseHpB <= 0f ? 3 : ((LeftTowerHpB <= 0f ? 1 : 0) + (RightTowerHpB <= 0f ? 1 : 0));
+        public int CrownsB => BaseHpA <= 0f ? 3 : ((LeftTowerHpA <= 0f ? 1 : 0) + (RightTowerHpA <= 0f ? 1 : 0));
 
         public PlayerSnapshotState LatestPlayerState { get; private set; }
         public bool HasPlayerState { get; private set; }
@@ -56,6 +66,12 @@ namespace Lanefront.Net
             BaseHpA = rules.BaseHp;
             BaseMaxHpB = rules.BaseHp;
             BaseHpB = rules.BaseHp;
+            float sideHp = rules.BaseHp * SimConstants.SideTowerHpRatio;
+            SideTowerMaxHp = sideHp;
+            LeftTowerHpA = sideHp;
+            RightTowerHpA = sideHp;
+            LeftTowerHpB = sideHp;
+            RightTowerHpB = sideHp;
 
             for (int i = 0; i < BufferCapacity; i++)
             {
@@ -79,6 +95,14 @@ namespace Lanefront.Net
             EndReason = MatchEndReason.None;
             WinnerSlot = SimConstants.NoPlayer;
             SurgeActive = false;
+            BaseHpA = BaseMaxHpA;
+            BaseHpB = BaseMaxHpB;
+            LeftTowerHpA = SideTowerMaxHp;
+            RightTowerHpA = SideTowerMaxHp;
+            LeftTowerHpB = SideTowerMaxHp;
+            RightTowerHpB = SideTowerMaxHp;
+            KingAwakeA = false;
+            KingAwakeB = false;
         }
 
         /// <summary>Subscribes directly to events from an IMatchLink instance.</summary>
@@ -153,6 +177,13 @@ namespace Lanefront.Net
             BaseMaxHpA = frame.BaseMaxHpA;
             BaseHpB = frame.BaseHpB;
             BaseMaxHpB = frame.BaseMaxHpB;
+            SideTowerMaxHp = frame.SideTowerMaxHp > 0f ? frame.SideTowerMaxHp : SideTowerMaxHp;
+            LeftTowerHpA = frame.LeftTowerHpA;
+            RightTowerHpA = frame.RightTowerHpA;
+            LeftTowerHpB = frame.LeftTowerHpB;
+            RightTowerHpB = frame.RightTowerHpB;
+            KingAwakeA = frame.KingAwakeA;
+            KingAwakeB = frame.KingAwakeB;
 
             // Prune reliable pending spawns already present in this authoritative snapshot.
             for (int p = _pendingSpawnCount - 1; p >= 0; p--)

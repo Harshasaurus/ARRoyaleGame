@@ -6,12 +6,15 @@ using UnityEngine;
 
 namespace Lanefront.Presentation
 {
-    /// <summary>Manages pre-pooled UnitView and ProjectileVisual instances strictly driven by replica state and events.</summary>
+    /// <summary>Manages pre-pooled per-archetype 3D UnitViews, ProjectileVisuals, EffectBursts, and 6 Tower BaseViews.</summary>
     public sealed class UnitViewManager
     {
+        const int ArchetypeCount = 9;
+
         readonly BattlefieldMapper _mapper;
-        readonly ObjectPool<UnitView> _unitPool;
+        readonly ObjectPool<UnitView>[] _unitPools = new ObjectPool<UnitView>[ArchetypeCount];
         readonly ObjectPool<ProjectileVisual> _projectilePool;
+        readonly MatchEffectPool _effectPool;
         readonly Dictionary<ushort, UnitView> _activeById = new Dictionary<ushort, UnitView>(SimConstants.MaxUnits);
         readonly List<ushort> _activeIds = new List<ushort>(SimConstants.MaxUnits);
         readonly List<UnitView> _dyingViews = new List<UnitView>(16);
@@ -23,10 +26,14 @@ namespace Lanefront.Presentation
         readonly float[] _splashLookup = new float[16];
         readonly bool[] _seenIds = new bool[65536];
 
-        BaseView _baseA;
-        BaseView _baseB;
+        readonly BaseView[] _kingTowers = new BaseView[2];
+        readonly BaseView[,] _sideTowers = new BaseView[2, 2];
+        MatchAudioController _audio;
+        OrbitCameraController _orbitCamera;
 
         public int ActiveViewCount => _activeIds.Count;
+        public int ActiveEffectCount => _effectPool.ActiveCount;
+        public int TotalEffectsSpawned => _effectPool.TotalSpawnedCount;
 
         /// <summary>Returns an active pooled UnitView by simulation unit ID, or null if absent.</summary>
         public UnitView TryGetActiveView(ushort unitId)
@@ -34,7 +41,7 @@ namespace Lanefront.Presentation
             return _activeById.TryGetValue(unitId, out UnitView view) ? view : null;
         }
 
-        /// <summary>Pre-allocates pools and unit metadata lookup tables so gameplay allocates zero GC bytes.</summary>
+        /// <summary>Pre-allocates 8 sculpted miniature pools, projectiles, VFX bursts, and lookup tables with 0 B gameplay GC.</summary>
         public UnitViewManager(
             Transform poolRoot,
             BattlefieldMapper mapper,
@@ -44,8 +51,8 @@ namespace Lanefront.Presentation
             BaseView baseB)
         {
             _mapper = mapper;
-            _baseA = baseA;
-            _baseB = baseB;
+            _kingTowers[0] = baseA;
+            _kingTowers[1] = baseB;
 
             for (int i = 0; i < rules.Units.Length; i++)
             {
@@ -70,23 +77,40 @@ namespace Lanefront.Presentation
                 }
             }
 
-            _unitPool = new ObjectPool<UnitView>(
-                () => UnitView.CreatePoolTemplate(poolRoot),
-                initialCapacity: 80,
-                onReturn: v =>
-                {
-                    v.gameObject.SetActive(false);
-                });
-            _unitPool.Prewarm(80);
+            for (int d = 0; d < ArchetypeCount; d++)
+            {
+                byte capturedDef = (byte)d;
+                var pool = new ObjectPool<UnitView>(
+                    () => UnitView.CreatePoolTemplate(poolRoot, capturedDef),
+                    initialCapacity: 10,
+                    onReturn: v => v.gameObject.SetActive(false));
+                pool.Prewarm(10);
+                _unitPools[d] = pool;
+            }
 
             _projectilePool = new ObjectPool<ProjectileVisual>(
                 () => ProjectileVisual.CreatePoolTemplate(poolRoot),
                 initialCapacity: 32,
-                onReturn: p =>
-                {
-                    p.gameObject.SetActive(false);
-                });
+                onReturn: p => p.gameObject.SetActive(false));
             _projectilePool.Prewarm(32);
+
+            _effectPool = new MatchEffectPool(poolRoot, initialCapacity: 48);
+        }
+
+        /// <summary>Registers the 1500 HP left/right lane guard towers cleanly alongside the middle 3000 HP King towers.</summary>
+        public void BindSideTowers(BaseView leftA, BaseView rightA, BaseView leftB, BaseView rightB)
+        {
+            _sideTowers[0, 0] = leftA;
+            _sideTowers[0, 1] = rightA;
+            _sideTowers[1, 0] = leftB;
+            _sideTowers[1, 1] = rightB;
+        }
+
+        /// <summary>Binds optional match audio and camera-shake drivers cleanly for M5 polish.</summary>
+        public void BindGameFeelDrivers(MatchAudioController audio, OrbitCameraController orbitCamera)
+        {
+            _audio = audio;
+            _orbitCamera = orbitCamera;
         }
 
         /// <summary>Returns all active and dying views cleanly to pools on rematch/reset.</summary>
@@ -96,7 +120,7 @@ namespace Lanefront.Presentation
             {
                 if (_activeById.TryGetValue(_activeIds[i], out UnitView view))
                 {
-                    _unitPool.Return(view);
+                    ReturnUnitToPool(view);
                 }
             }
 
@@ -105,7 +129,7 @@ namespace Lanefront.Presentation
 
             for (int i = 0; i < _dyingViews.Count; i++)
             {
-                _unitPool.Return(_dyingViews[i]);
+                ReturnUnitToPool(_dyingViews[i]);
             }
 
             _dyingViews.Clear();
@@ -116,31 +140,48 @@ namespace Lanefront.Presentation
             }
 
             _activeProjectiles.Clear();
+            _effectPool.ResetAll();
         }
 
-        /// <summary>Drives attack animations, projectiles, heals, and hit flashes directly from Sim events.</summary>
+        /// <summary>Drives attack animations, projectiles, pooled VFX bursts, and SFX directly from Sim events.</summary>
         public void HandleSimEvent(in MatchEvent ev)
         {
-            if (ev.Type == MatchEventType.UnitDied)
+            Color teamColor = ev.PlayerSlot == SimConstants.OwnerA ? MiniVisualMaterials.TeamAColor : MiniVisualMaterials.TeamBColor;
+
+            if (ev.Type == MatchEventType.UnitSpawned)
+            {
+                Vector3 spawnPos = _mapper.SimToWorld(ev.Lane, ev.PosS, 0.04f);
+                _effectPool.Spawn(EffectBurstKind.SpawnRing, spawnPos, teamColor, _mapper.RenderScale, 0.85f);
+                _audio?.PlaySfx(MatchSfxType.SpawnPop);
+            }
+            else if (ev.Type == MatchEventType.UnitDied)
             {
                 if (_activeById.TryGetValue(ev.UnitId, out UnitView dying))
                 {
+                    _effectPool.Spawn(EffectBurstKind.DeathPoof, dying.transform.position, teamColor, _mapper.RenderScale, 0.9f);
                     _activeById.Remove(ev.UnitId);
                     RemoveActiveId(ev.UnitId);
                     dying.BeginDeath();
                     _dyingViews.Add(dying);
                 }
+                _audio?.PlaySfx(MatchSfxType.UnitDeath);
             }
             else if (ev.Type == MatchEventType.Damaged)
             {
                 if (ev.UnitId == SimConstants.BaseTargetSentinel)
                 {
-                    BaseView bv = ev.PlayerSlot == SimConstants.OwnerA ? _baseA : _baseB;
+                    BaseView bv = ResolveTowerView(ev.PlayerSlot, ev.Lane);
                     bv?.TriggerHitFlash();
+                    Vector3 pos = bv != null ? bv.transform.position + Vector3.up * (0.5f * _mapper.RenderScale) : _mapper.SimToWorld(ev.Lane, ev.PosS, 0.4f);
+                    _effectPool.Spawn(EffectBurstKind.BaseImpact, pos, new Color(1f, 0.45f, 0.25f, 0.9f), _mapper.RenderScale, 1.15f);
+                    _audio?.PlaySfx(MatchSfxType.BaseImpact);
+                    _orbitCamera?.TriggerShake(0.016f, 0.20f);
                 }
                 else if (_activeById.TryGetValue(ev.UnitId, out UnitView hitUnit))
                 {
                     hitUnit.TriggerHitFlash();
+                    Vector3 pos = hitUnit.transform.position + Vector3.up * (0.35f * _mapper.RenderScale);
+                    _effectPool.Spawn(EffectBurstKind.HitSpark, pos, new Color(1f, 0.92f, 0.55f, 0.95f), _mapper.RenderScale, 0.65f);
                 }
             }
             else if (ev.Type == MatchEventType.UnitAttacked)
@@ -162,8 +203,63 @@ namespace Lanefront.Presentation
                             new Color(0.28f, 0.96f, 0.56f),
                             _mapper.RenderScale,
                             duration: 0.22f,
-                            arcHeight: 0.45f);
+                            arcHeight: 0.45f,
+                            ProjectileKind.Heal);
                         _activeProjectiles.Add(beam);
+                        _audio?.PlaySfx(MatchSfxType.HealChime);
+                    }
+                }
+            }
+            else if (ev.Type == MatchEventType.SpellCast)
+            {
+                Vector3 pos = _mapper.SimToWorld(ev.Lane, ev.PosS, 0.08f);
+                if (ev.CardOrDefId == 8)
+                {
+                    ProjectileVisual meteor = _projectilePool.Rent();
+                    Vector3 skyStart = pos + new Vector3(0f, 3.8f * _mapper.RenderScale, -1.6f * _mapper.RenderScale);
+                    meteor.Launch(
+                        skyStart,
+                        pos,
+                        new Color(1.0f, 0.42f, 0.08f),
+                        _mapper.RenderScale,
+                        duration: 0.24f,
+                        arcHeight: 0.35f,
+                        kind: ProjectileKind.Splash,
+                        impactRadiusSim: 2.6f);
+                    _activeProjectiles.Add(meteor);
+                    _audio?.PlaySfx(MatchSfxType.MortarLaunch);
+                }
+                else if (ev.CardOrDefId == 9)
+                {
+                    _effectPool.Spawn(EffectBurstKind.HealBloom, pos, new Color(0.32f, 0.88f, 1.0f, 0.96f), _mapper.RenderScale, 2.8f);
+                    _audio?.PlaySfx(MatchSfxType.HealChime);
+                }
+                else
+                {
+                    _effectPool.Spawn(EffectBurstKind.SpawnRing, pos, new Color(0.86f, 0.28f, 1.0f, 0.96f), _mapper.RenderScale, 3.0f);
+                    _audio?.PlaySfx(MatchSfxType.SurgeHorn);
+                }
+            }
+            else if (ev.Type == MatchEventType.KingWokeUp)
+            {
+                BaseView king = ResolveTowerView(ev.PlayerSlot, SimConstants.KingLaneSentinel);
+                if (king != null)
+                {
+                    king.SetKingAwake(true);
+                    _effectPool.Spawn(EffectBurstKind.SpawnRing, king.transform.position + Vector3.up * (0.4f * _mapper.RenderScale), new Color(1f, 0.84f, 0.22f, 0.95f), _mapper.RenderScale, 1.6f);
+                }
+                _audio?.PlaySfx(MatchSfxType.SurgeHorn);
+            }
+            else if (ev.Type == MatchEventType.MatchEnded)
+            {
+                if (ev.PlayerSlot == SimConstants.OwnerA || ev.PlayerSlot == SimConstants.OwnerB)
+                {
+                    byte loser = ev.PlayerSlot == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
+                    BaseView loserBase = ResolveTowerView(loser, SimConstants.KingLaneSentinel);
+                    if (loserBase != null)
+                    {
+                        _effectPool.Spawn(EffectBurstKind.VictoryFirework, loserBase.transform.position + Vector3.up * (0.6f * _mapper.RenderScale), new Color(1f, 0.85f, 0.25f, 1f), _mapper.RenderScale, 1.5f);
+                        _orbitCamera?.TriggerShake(0.032f, 0.35f);
                     }
                 }
             }
@@ -192,7 +288,8 @@ namespace Lanefront.Presentation
 
                 if (!_activeById.TryGetValue(state.UnitId, out UnitView view))
                 {
-                    view = _unitPool.Rent();
+                    int poolIdx = state.DefId < ArchetypeCount ? state.DefId : 0;
+                    view = _unitPools[poolIdx].Rent();
                     Color tint = state.DefId < _unitLookup.Length && _unitLookup[state.DefId] != null
                         ? _unitLookup[state.DefId].TintColor
                         : Color.white;
@@ -225,7 +322,7 @@ namespace Lanefront.Presentation
 
                 if (_activeById.TryGetValue(uid, out UnitView stale))
                 {
-                    _unitPool.Return(stale);
+                    ReturnUnitToPool(stale);
                     _activeById.Remove(uid);
                 }
 
@@ -240,35 +337,54 @@ namespace Lanefront.Presentation
                 dying.UpdatePresentation(_mapper, in dummy, deltaTime, cameraTransform);
                 if (dying.IsDeathComplete)
                 {
-                    _unitPool.Return(dying);
+                    ReturnUnitToPool(dying);
                     _dyingViews.RemoveAt(i);
                 }
             }
 
-            // Step active projectiles and return completed ones to pool.
+            // Step active projectiles and return completed ones to pool with arrival burst VFX/SFX.
             for (int i = _activeProjectiles.Count - 1; i >= 0; i--)
             {
                 ProjectileVisual pv = _activeProjectiles[i];
                 pv.StepVisual(deltaTime);
                 if (pv.IsFinished)
                 {
+                    if (pv.Kind == ProjectileKind.Splash)
+                    {
+                        _effectPool.Spawn(EffectBurstKind.SplashBlast, pv.EndPosition, new Color(1f, 0.52f, 0.14f, 0.95f), pv.WorldScale, pv.ImpactRadiusSim);
+                        _audio?.PlaySfx(MatchSfxType.MortarExplosion);
+                        _orbitCamera?.TriggerShake(0.020f, 0.24f);
+                    }
+                    else if (pv.Kind == ProjectileKind.Heal)
+                    {
+                        _effectPool.Spawn(EffectBurstKind.HealBloom, pv.EndPosition, new Color(0.28f, 0.98f, 0.58f, 0.92f), pv.WorldScale, 0.9f);
+                    }
+                    else
+                    {
+                        _effectPool.Spawn(EffectBurstKind.HitSpark, pv.EndPosition, pv.ProjectileColor, pv.WorldScale, 0.55f);
+                    }
+
                     _projectilePool.Return(pv);
                     _activeProjectiles.RemoveAt(i);
                 }
             }
+
+            _effectPool.Step(deltaTime);
         }
 
         void SpawnAttackVisual(in MatchEvent ev)
         {
             Vector3 startPos;
             bool isTurret = ev.UnitId == SimConstants.BaseAttackerSentinel;
-            bool isSplash = !isTurret && ev.CardOrDefId < _splashLookup.Length && _splashLookup[ev.CardOrDefId] > 0f;
+            float splashR = !isTurret && ev.CardOrDefId < _splashLookup.Length ? _splashLookup[ev.CardOrDefId] : 0f;
+            bool isSplash = splashR > 0f;
             bool isRanged = isTurret || (ev.CardOrDefId < _rangeLookup.Length && _rangeLookup[ev.CardOrDefId] > 1.8f);
 
+            BaseView firingTower = null;
             if (isTurret)
             {
-                BaseView baseView = ev.PlayerSlot == SimConstants.OwnerA ? _baseA : _baseB;
-                startPos = baseView != null ? baseView.TurretMuzzleWorldPosition : Vector3.zero;
+                firingTower = ResolveTowerView(ev.PlayerSlot, ev.CardOrDefId);
+                startPos = firingTower != null ? firingTower.TurretMuzzleWorldPosition : Vector3.zero;
             }
             else if (_activeById.TryGetValue(ev.UnitId, out UnitView attacker))
             {
@@ -282,14 +398,19 @@ namespace Lanefront.Presentation
 
             if (!isRanged)
             {
+                _audio?.PlaySfx(MatchSfxType.MeleeHit);
                 return;
             }
 
             Vector3 endPos;
             if (ev.TargetId == SimConstants.BaseTargetSentinel)
             {
-                BaseView enemyBase = ev.PlayerSlot == SimConstants.OwnerA ? _baseB : _baseA;
-                endPos = enemyBase != null ? enemyBase.transform.position + Vector3.up * (0.6f * _mapper.RenderScale) : _mapper.SimToWorld(ev.Lane, ev.PosS, 0.5f);
+                byte enemyOwner = ev.PlayerSlot == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
+                byte targetTowerLane = ev.SubReason == 1 ? SimConstants.KingLaneSentinel : ev.Lane;
+                BaseView enemyTower = ResolveTowerView(enemyOwner, targetTowerLane);
+                endPos = enemyTower != null
+                    ? enemyTower.transform.position + Vector3.up * (0.6f * _mapper.RenderScale)
+                    : _mapper.SimToWorld(targetTowerLane, ev.PosS, 0.5f);
             }
             else if (_activeById.TryGetValue(ev.TargetId, out UnitView targetUnit))
             {
@@ -300,11 +421,7 @@ namespace Lanefront.Presentation
                 endPos = _mapper.SimToWorld(ev.Lane, ev.PosS, 0.4f);
             }
 
-            if (isTurret)
-            {
-                BaseView baseView = ev.PlayerSlot == SimConstants.OwnerA ? _baseA : _baseB;
-                baseView?.AimTurretToward(endPos);
-            }
+            firingTower?.AimTurretToward(endPos);
 
             ProjectileVisual pv = _projectilePool.Rent();
             Color col = ev.PlayerSlot == SimConstants.OwnerA ? MiniVisualMaterials.TeamAColor : MiniVisualMaterials.TeamBColor;
@@ -314,8 +431,28 @@ namespace Lanefront.Presentation
                 isSplash ? new Color(1f, 0.56f, 0.15f) : Color.Lerp(col, Color.white, 0.4f),
                 _mapper.RenderScale,
                 duration: isSplash ? 0.34f : 0.18f,
-                arcHeight: isSplash ? 2.4f : 0.35f);
+                arcHeight: isSplash ? 2.4f : 0.35f,
+                kind: isSplash ? ProjectileKind.Splash : ProjectileKind.Bolt,
+                impactRadiusSim: isSplash ? Mathf.Max(0.8f, splashR * 0.75f) : 0.65f);
             _activeProjectiles.Add(pv);
+
+            _audio?.PlaySfx(isSplash ? MatchSfxType.MortarLaunch : MatchSfxType.ArrowShot);
+        }
+
+        BaseView ResolveTowerView(byte owner, byte lane)
+        {
+            if (owner > 1) return null;
+            if (lane == SimConstants.KingLaneSentinel) return _kingTowers[owner];
+            if (lane < 2) return _sideTowers[owner, lane] ?? _kingTowers[owner];
+            if (lane == 2 && _sideTowers[owner, 1] != null) return _sideTowers[owner, 1];
+            return _kingTowers[owner];
+        }
+
+        void ReturnUnitToPool(UnitView view)
+        {
+            if (view == null) return;
+            int poolIdx = view.DefId < ArchetypeCount ? view.DefId : 0;
+            _unitPools[poolIdx].Return(view);
         }
 
         void RemoveActiveId(ushort id)

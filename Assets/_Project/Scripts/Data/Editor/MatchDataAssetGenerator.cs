@@ -120,7 +120,12 @@ namespace Lanefront.Data.Editor
                 UpsertUnit($"{UnitsFolder}/Unit_7_Warlord.asset", 7, "Warlord", UnitLayer.Ground, TargetMask.Ground,
                     maxHp: 485f, damage: 56f, attackInterval: 1.2f, range: 1.0f, minRange: 0f, speed: 1.0f,
                     splashRadius: 0f, healAmount: 0f, healInterval: 0f, healRange: 0f, firstHitMult: 1.3f, haltWithin: 0f,
-                    tint: new Color(0.88f, 0.18f, 0.28f))
+                    tint: new Color(0.88f, 0.18f, 0.28f)),
+
+                UpsertUnit($"{UnitsFolder}/Unit_8_Lancer.asset", 8, "Lancer", UnitLayer.Ground, TargetMask.Ground,
+                    maxHp: 245f, damage: 34f, attackInterval: 1.0f, range: 1.0f, minRange: 0f, speed: 2.15f,
+                    splashRadius: 0f, healAmount: 0f, healInterval: 0f, healRange: 0f, firstHitMult: 2.0f, haltWithin: 0f,
+                    tint: new Color(0.95f, 0.72f, 0.12f))
             };
 
             CardDefinition[] cards = new[]
@@ -132,7 +137,11 @@ namespace Lanefront.Data.Editor
                 UpsertCard($"{CardsFolder}/Card_4_Skyraider.asset", 4, "Skyraider", "Flying striker", 4, units[4], 1, 0f),
                 UpsertCard($"{CardsFolder}/Card_5_Mender.asset", 5, "Mender", "Heals injured allies", 3, units[5], 1, 0f),
                 UpsertCard($"{CardsFolder}/Card_6_Mortar.asset", 6, "Mortar", "Long-range splash siege", 4, units[6], 1, 0f),
-                UpsertCard($"{CardsFolder}/Card_7_Warlord.asset", 7, "Warlord", "Heavy brawler; 2x first hit", 6, units[7], 1, 0f)
+                UpsertCard($"{CardsFolder}/Card_7_Warlord.asset", 7, "Warlord", "Heavy brawler; 2x first hit", 6, units[7], 1, 0f),
+                UpsertSpell($"{CardsFolder}/Card_8_Fireball.asset", 8, "Fireball", "AoE meteor blast", 4, CardKind.SpellFireball, 2.6f, 240f, 0f, new Color(1.0f, 0.38f, 0.14f)),
+                UpsertSpell($"{CardsFolder}/Card_9_Frost.asset", 9, "Frost", "50% chill slow zone (4s)", 3, CardKind.SpellFrost, 2.8f, 0.5f, 4.0f, new Color(0.28f, 0.84f, 1.0f)),
+                UpsertSpell($"{CardsFolder}/Card_10_Rage.asset", 10, "Rage", "+40% speed & hit rate (4.5s)", 2, CardKind.SpellRage, 3.0f, 1.4f, 4.5f, new Color(0.78f, 0.30f, 1.0f)),
+                UpsertCard($"{CardsFolder}/Card_11_Lancer.asset", 11, "Lancer", "Fast striker; 2x charge hit", 3, units[8], 1, 0f)
             };
 
             MatchConfig config = AssetDatabase.LoadAssetAtPath<MatchConfig>(MatchConfigAssetPath);
@@ -151,9 +160,9 @@ namespace Lanefront.Data.Editor
             config.EnergyStart = 5.0f;
             config.EnergyRegenNormal = 0.5f;
             config.EnergyRegenSurge = 1.0f;
-            config.LaneCount = 3;
+            config.LaneCount = 2;
             config.LaneLength = 16.0f;
-            config.LaneSpacing = 3.0f;
+            config.LaneSpacing = 5.0f;
             config.DeployZoneMinA = 1.0f;
             config.DeployZoneMaxA = 6.0f;
             config.DeployZoneMinB = 10.0f;
@@ -296,10 +305,47 @@ namespace Lanefront.Data.Editor
             asset.DisplayName = displayName;
             asset.ShortRoleDescription = role;
             asset.Cost = cost;
+            asset.Kind = CardKind.Unit;
             asset.Unit = unit;
             asset.SpawnCount = spawnCount;
             asset.SpawnSpacing = spawnSpacing;
             asset.AccentColor = unit != null ? unit.TintColor : Color.white;
+
+            EditorUtility.SetDirty(asset);
+            return asset;
+        }
+
+        static CardDefinition UpsertSpell(
+            string path,
+            byte id,
+            string displayName,
+            string role,
+            byte cost,
+            CardKind kind,
+            float radius,
+            float power,
+            float duration,
+            Color tint)
+        {
+            CardDefinition asset = AssetDatabase.LoadAssetAtPath<CardDefinition>(path);
+            if (asset == null)
+            {
+                asset = ScriptableObject.CreateInstance<CardDefinition>();
+                AssetDatabase.CreateAsset(asset, path);
+            }
+
+            asset.Id = id;
+            asset.DisplayName = displayName;
+            asset.ShortRoleDescription = role;
+            asset.Cost = cost;
+            asset.Kind = kind;
+            asset.Unit = null;
+            asset.SpawnCount = 1;
+            asset.SpawnSpacing = 0f;
+            asset.SpellRadius = radius;
+            asset.SpellPower = power;
+            asset.SpellDuration = duration;
+            asset.AccentColor = tint;
 
             EditorUtility.SetDirty(asset);
             return asset;

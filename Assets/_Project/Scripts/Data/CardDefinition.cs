@@ -14,9 +14,15 @@ namespace Lanefront.Data
 
         [Header("Gameplay")]
         public byte Cost = 2;
+        public CardKind Kind = CardKind.Unit;
         public UnitDefinition Unit;
         public byte SpawnCount = 1;
         public float SpawnSpacing = 0f;
+
+        [Header("Spell Stats (when Kind != Unit)")]
+        public float SpellRadius = 2.6f;
+        public float SpellPower = 240f;
+        public float SpellDuration = 4.0f;
 
         [Header("UI")]
         public Sprite Icon;
@@ -26,7 +32,7 @@ namespace Lanefront.Data
         public CardStats ToSimStats()
         {
             byte unitId = Unit != null ? Unit.Id : (byte)0;
-            return new CardStats(Id, Cost, unitId, SpawnCount, SpawnSpacing);
+            return new CardStats(Id, Cost, unitId, SpawnCount, SpawnSpacing, Kind, SpellRadius, SpellPower, SpellDuration);
         }
     }
 }

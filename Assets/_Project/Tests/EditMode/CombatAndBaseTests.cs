@@ -77,22 +77,151 @@ namespace Lanefront.Tests.EditMode
         [Test]
         public void BaseTurret_UsesTwoDimensionalDistanceIncludingLaneOffset()
         {
-            // Base A at s=0, center lane=1, laneSpacing=3, turretRange=4.
-            // Enemy in lane 0 at s=2.5: sqrt(2.5^2 + 3^2) = 3.905 <= 4.0 (IN RANGE).
+            // Base A at (centerLane=0.5 -> x=0, s=0), Left Side Tower A at (lane 0 -> x=-2.5, s=1.6), turretRange=4.
+            // Enemy in lane 0 at s=2.5: sqrt(2.5^2 + 2.5^2) = 3.535 <= 4.0 (IN RANGE of BOTH Base A and Left Tower A -> 60 dmg).
             SimWorld worldInRange = SimTestHelper.CreateRegulationWorld();
+            worldInRange.Bases[SimConstants.OwnerA].IsAwake = true;
             int inRangeUnit = SimTestHelper.SpawnDirectUnit(worldInRange, SimConstants.OwnerB, 3, 0, 2.5f, skipDeploy: false);
             worldInRange.Units.DeployRemaining[inRangeUnit] = 10f;
             worldInRange.Step();
             Assert.That(worldInRange.Bases[SimConstants.OwnerA].TargetId, Is.EqualTo(worldInRange.Units.UnitId[inRangeUnit]));
-            Assert.That(worldInRange.Units.Hp[inRangeUnit], Is.EqualTo(870f).Within(1e-4f)); // 900 - 30
+            Assert.That(worldInRange.SideTowers[0].TargetId, Is.EqualTo(worldInRange.Units.UnitId[inRangeUnit]));
+            Assert.That(worldInRange.Units.Hp[inRangeUnit], Is.EqualTo(840f).Within(1e-4f)); // 900 - 30 (King) - 30 (Left)
 
-            // Enemy in lane 0 at s=3.0: sqrt(3^2 + 3^2) = 4.243 > 4.0 (OUT OF RANGE).
+            // Enemy in lane 0 at s=3.5: sqrt(3.5^2 + 2.5^2) = 4.301 > 4.0 (OUT OF RANGE of Base A, still IN RANGE of Left Tower A).
             SimWorld worldOutRange = SimTestHelper.CreateRegulationWorld();
-            int outRangeUnit = SimTestHelper.SpawnDirectUnit(worldOutRange, SimConstants.OwnerB, 3, 0, 3.0f, skipDeploy: false);
+            worldOutRange.Bases[SimConstants.OwnerA].IsAwake = true;
+            int outRangeUnit = SimTestHelper.SpawnDirectUnit(worldOutRange, SimConstants.OwnerB, 3, 0, 3.5f, skipDeploy: false);
             worldOutRange.Units.DeployRemaining[outRangeUnit] = 10f;
             worldOutRange.Step();
             Assert.That(worldOutRange.Bases[SimConstants.OwnerA].TargetId, Is.EqualTo(SimConstants.NoTarget));
-            Assert.That(worldOutRange.Units.Hp[outRangeUnit], Is.EqualTo(900f).Within(1e-4f));
+            Assert.That(worldOutRange.SideTowers[0].TargetId, Is.EqualTo(worldOutRange.Units.UnitId[outRangeUnit]));
+            Assert.That(worldOutRange.Units.Hp[outRangeUnit], Is.EqualTo(870f).Within(1e-4f)); // 900 - 30 (Left Tower only)
+        }
+
+        [Test]
+        public void ThreeTowers_SideTowers1500HpFallBeforeKingTower3000HpTakesDamage()
+        {
+            SimWorld world = SimTestHelper.CreateRegulationWorld();
+
+            // Verify 3 towers per player: Left (1500), Middle King (3000), Right (1500)
+            Assert.That(world.Bases[SimConstants.OwnerA].MaxHp, Is.EqualTo(3000f));
+            Assert.That(world.Bases[SimConstants.OwnerB].MaxHp, Is.EqualTo(3000f));
+            Assert.That(world.SideTowers[0].MaxHp, Is.EqualTo(1500f));
+            Assert.That(world.SideTowers[1].MaxHp, Is.EqualTo(1500f));
+            Assert.That(world.SideTowers[2].MaxHp, Is.EqualTo(1500f));
+            Assert.That(world.SideTowers[3].MaxHp, Is.EqualTo(1500f));
+
+            // Push Player A Warlord in Left Lane (0) at s=13.0 -> hits Enemy B Left Tower (s=14.4, 1500 HP), NOT King Tower!
+            world.SideTowers[2].Hp = 120f;
+            SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 7, 0, 13.0f);
+            SimTestHelper.StepSeconds(world, 0.30f);
+
+            Assert.That(world.SideTowers[2].Hp, Is.EqualTo(0f));
+            Assert.That(world.Bases[SimConstants.OwnerB].Hp, Is.EqualTo(3000f), "Middle King Tower must remain untouched until Side Tower falls.");
+
+            // After Left Tower falls, advancing in Lane 0 targets Enemy B Middle King Tower (3000 HP)
+            SimTestHelper.StepSeconds(world, 2.0f);
+            Assert.That(world.Bases[SimConstants.OwnerB].Hp, Is.LessThan(3000f));
+        }
+
+        [Test]
+        public void KingTower_StaysDormantUntilDamagedOrSideTowerCollapsed_AndAwardsCrowns()
+        {
+            SimWorld world = SimTestHelper.CreateRegulationWorld();
+            Assert.IsFalse(world.Bases[SimConstants.OwnerA].IsAwake);
+            Assert.IsFalse(world.Bases[SimConstants.OwnerB].IsAwake);
+            Assert.That(world.GetCrowns(SimConstants.OwnerA), Is.EqualTo(0));
+
+            // Enemy inside King turret range while King sleeps and both Side Towers intact -> King does NOT fire!
+            int enemyInRange = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 3, 1, 2.0f, skipDeploy: false);
+            world.Units.DeployRemaining[enemyInRange] = 10f;
+            world.Step();
+            Assert.That(world.Bases[SimConstants.OwnerA].TargetId, Is.EqualTo(SimConstants.NoTarget));
+
+            // Side tower collapse wakes King Tower and awards +1 Crown to attacker B.
+            world.SideTowers[0].Hp = 20f;
+            SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 0, 0, 2.2f, skipDeploy: true);
+            SimTestHelper.StepSeconds(world, 0.35f);
+
+            Assert.That(world.SideTowers[0].Hp, Is.EqualTo(0f));
+            Assert.IsTrue(world.Bases[SimConstants.OwnerA].IsAwake);
+            Assert.That(world.GetCrowns(SimConstants.OwnerB), Is.EqualTo(1));
+
+            // Destroying King Tower via the open Left Lane (0) awards 3 Crowns immediately.
+            world.Bases[SimConstants.OwnerA].Hp = 1f;
+            SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 0, 0, 1.0f, skipDeploy: true);
+            SimTestHelper.StepSeconds(world, 0.35f);
+            Assert.That(world.GetCrowns(SimConstants.OwnerB), Is.EqualTo(3));
+        }
+
+        [Test]
+        public void SpellCards_FireballFrostAndRage_ApplyBlastSlowAndRage()
+        {
+            MatchRules baseRules = SimTestHelper.CreateCanonicalRules();
+            var cards = new CardStats[11];
+            System.Array.Copy(baseRules.Cards, cards, baseRules.Cards.Length);
+            cards[8] = new CardStats(8, 4, 255, 1, 0f, CardKind.SpellFireball, 2.6f, 240f, 0f);
+            cards[9] = new CardStats(9, 3, 255, 1, 0f, CardKind.SpellFrost, 2.8f, 0.5f, 4.0f);
+            cards[10] = new CardStats(10, 2, 255, 1, 0f, CardKind.SpellRage, 3.0f, 1.4f, 4.5f);
+            MatchRules rules = new MatchRules(
+                baseRules.TickRateHz, baseRules.CountdownSeconds, baseRules.RegulationSeconds, baseRules.SurgeStartSeconds,
+                baseRules.SuddenDeathSeconds, baseRules.EnergyMax, baseRules.EnergyStart, baseRules.EnergyRegenNormal,
+                baseRules.EnergyRegenSurge, baseRules.LaneCount, baseRules.LaneLength, baseRules.LaneSpacing,
+                baseRules.DeployZoneMinA, baseRules.DeployZoneMaxA, baseRules.DeployZoneMinB, baseRules.DeployZoneMaxB,
+                baseRules.BaseHp, baseRules.BaseRadius, baseRules.TurretDamage, baseRules.TurretInterval, baseRules.TurretRange,
+                baseRules.MaxUnitsPerPlayer, baseRules.MaxUnitsPerPlayerPerLane, baseRules.CommandRateLimitPerSecond,
+                baseRules.TargetHysteresis, baseRules.AttackWindUpSeconds, baseRules.EnemyBlockDistance, baseRules.FriendlyQueueSpacing,
+                baseRules.Units, cards);
+
+            var world = new SimWorld(in rules);
+            world.StartMatch(1u, 2u, skipCountdown: true, deckMaskA: 0x76543210u, deckMaskB: 0x76543210u);
+            world.GetPlayer(SimConstants.OwnerA).Energy = 10f;
+            world.GetPlayer(SimConstants.OwnerA).SetDeckOrder(8, 9, 10, 0, 1, 2, 3, 4); // Fireball(8), Frost(9), Rage(10)
+
+            int enemyTank = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 3, 1, 12.0f, skipDeploy: false);
+            int allyKnight = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 0, 1, 10.0f, skipDeploy: false);
+
+            // 1. Cast Fireball (slot 0) anywhere (s = 12.0m on enemy side) -> deals 240 AoE damage to enemyTank
+            world.Enqueue(new PlayCardCommand(SimConstants.OwnerA, 0, 1, 12.0f));
+            world.Step();
+            Assert.That(world.Units.Hp[enemyTank], Is.EqualTo(660f).Within(1e-4f));
+
+            // 2. Cast Frost (slot 1) at s = 12.0m -> refreshes SlowRemaining on enemyTank inside the Frost zone!
+            world.Enqueue(new PlayCardCommand(SimConstants.OwnerA, 1, 1, 12.0f));
+            world.Step();
+            Assert.Greater(world.Units.SlowRemaining[enemyTank], 0.15f);
+
+            // 3. Cast Rage (slot 2) at s = 10.0m -> refreshes RageRemaining on allyKnight inside the Rage zone!
+            world.Enqueue(new PlayCardCommand(SimConstants.OwnerA, 2, 1, 10.0f));
+            world.Step();
+            Assert.Greater(world.Units.RageRemaining[allyKnight], 0.15f);
+        }
+
+        [Test]
+        public void PocketDeploy_UnlocksForwardZoneOnSideTowerFall()
+        {
+            SimWorld world = SimTestHelper.CreateRegulationWorld();
+            world.GetPlayer(SimConstants.OwnerA).Energy = 10f;
+            world.GetDeployZoneBounds(SimConstants.OwnerA, 0, out float minBefore, out float maxBefore);
+            Assert.That(minBefore, Is.EqualTo(1.0f));
+            Assert.That(maxBefore, Is.EqualTo(6.0f));
+
+            // Dropping at s=9.5 on Lane 0 is rejected while B's Left Tower still stands.
+            world.Enqueue(new PlayCardCommand(SimConstants.OwnerA, 0, 0, 9.5f));
+            world.Step();
+            Assert.That(world.Units.ActiveCount, Is.EqualTo(0));
+
+            // Collapse Enemy B Left Tower (SideTowers[2]) -> Lane 0 extends forward, Right Lane (1) stays locked!
+            world.SideTowers[2].Hp = 0f;
+            world.GetDeployZoneBounds(SimConstants.OwnerA, 0, out _, out float maxAfterOpen);
+            world.GetDeployZoneBounds(SimConstants.OwnerA, 1, out _, out float maxRightLocked);
+            Assert.Greater(maxAfterOpen, 9.5f);
+            Assert.That(maxRightLocked, Is.EqualTo(6.0f));
+
+            world.Enqueue(new PlayCardCommand(SimConstants.OwnerA, 0, 0, 9.5f));
+            world.Step();
+            Assert.That(world.Units.ActiveCount, Is.GreaterThanOrEqualTo(1));
         }
     }
 }

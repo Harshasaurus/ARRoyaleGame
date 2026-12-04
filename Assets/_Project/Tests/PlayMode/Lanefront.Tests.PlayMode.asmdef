@@ -10,6 +10,10 @@
     "Lanefront.Presentation",
     "Lanefront.UI",
     "Lanefront.App",
+    "Unity.Netcode.Runtime",
+    "Unity.Networking.Transport",
+    "Unity.TextMeshPro",
+    "UnityEngine.UI",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

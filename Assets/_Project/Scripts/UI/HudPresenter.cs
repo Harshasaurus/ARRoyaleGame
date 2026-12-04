@@ -97,7 +97,20 @@ namespace Lanefront.UI
                 return false;
             }
 
-            if (rawS < _feed.DeployZoneMin - 0.02f || rawS > _feed.DeployZoneMax + 0.02f)
+            bool isSpell = _feed.IsSlotSpell(slotIndex);
+            float minS;
+            float maxS;
+            if (isSpell)
+            {
+                minS = 0f;
+                maxS = _feed.LaneLength;
+            }
+            else
+            {
+                _feed.GetDeployZoneBounds(lane, out minS, out maxS);
+            }
+
+            if (rawS < minS - 0.02f || rawS > maxS + 0.02f)
             {
                 EmitLocalReject(slotIndex, PresentationRejectReason.OutsideDeployZone);
                 return false;
@@ -111,27 +124,36 @@ namespace Lanefront.UI
                 return false;
             }
 
-            float clampedS = Math.Clamp(rawS, _feed.DeployZoneMin, _feed.DeployZoneMax);
+            float clampedS = Math.Clamp(rawS, minS, maxS);
             CardDeploySubmitted?.Invoke(slotIndex);
             _feed.SubmitPlayCard((byte)slotIndex, (byte)lane, clampedS);
             SetSelectedSlot(-1);
             return true;
         }
 
-        /// <summary>Opens or closes pause modal when local pause is allowed (vs AI mode).</summary>
+        /// <summary>Sends a quick battle emote during live play or match end.</summary>
+        public void SendEmote(byte emoteId)
+        {
+            _feed?.SubmitEmote(emoteId);
+        }
+
+        /// <summary>Opens or closes pause/menu modal; only pauses simulation in local vs-AI matches.</summary>
         public void TogglePause()
         {
-            if (!_feed.CanPauseLocally || _feed.Phase == PresentationPhase.Ended)
+            if (_feed.Phase == PresentationPhase.Ended)
             {
                 return;
             }
 
             _pauseMenuOpen = !_pauseMenuOpen;
-            _feed.RequestPause(_pauseMenuOpen);
+            if (_feed.CanPauseLocally)
+            {
+                _feed.RequestPause(_pauseMenuOpen);
+            }
             ViewDirty?.Invoke();
         }
 
-        /// <summary>Resumes gameplay cleanly from the pause modal.</summary>
+        /// <summary>Resumes gameplay cleanly from the pause/menu modal.</summary>
         public void ResumeGame()
         {
             if (!_pauseMenuOpen)
@@ -140,7 +162,10 @@ namespace Lanefront.UI
             }
 
             _pauseMenuOpen = false;
-            _feed.RequestPause(false);
+            if (_feed.CanPauseLocally)
+            {
+                _feed.RequestPause(false);
+            }
             ViewDirty?.Invoke();
         }
 

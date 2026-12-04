@@ -11,6 +11,7 @@ namespace Lanefront.Net
 
         AiDifficulty _difficulty;
         AiPlayer _aiOpponent;
+        readonly uint _customDeckMaskA;
 
         public byte LocalPlayerSlot => SimConstants.OwnerA;
         public bool CanPauseLocally => true;
@@ -19,17 +20,18 @@ namespace Lanefront.Net
         public event Action<SnapshotFrame> SnapshotReceived;
         public event Action<PlayerSnapshotState> PlayerStateReceived;
 
-        /// <summary>Creates an in-process match link against AI of the requested difficulty.</summary>
-        public LocalMatchLink(in MatchRules rules, AiDifficulty difficulty, uint seedA, uint seedB, bool skipCountdown = false)
+        /// <summary>Creates an in-process match link against AI of the requested difficulty and optional custom 8-card deck.</summary>
+        public LocalMatchLink(in MatchRules rules, AiDifficulty difficulty, uint seedA, uint seedB, bool skipCountdown = false, uint customDeckMaskA = 0u)
         {
             _difficulty = difficulty;
+            _customDeckMaskA = customDeckMaskA;
             Runner = new SimRunner(in rules, LocalPlayerSlot);
             Runner.EventEmitted += HandleEvent;
             Runner.SnapshotEmitted += HandleSnapshot;
             Runner.PlayerStateEmitted += HandlePlayerState;
 
             _aiOpponent = new AiPlayer(SimConstants.OwnerB, difficulty, rules.TickRateHz, rules.LaneCount);
-            Runner.StartMatch(seedA, seedB, skipCountdown, _aiOpponent);
+            Runner.StartMatch(seedA, seedB, skipCountdown, _aiOpponent, customDeckMaskA, 0u);
         }
 
         /// <summary>Submits a human play-card command cleanly for Player A.</summary>
@@ -55,7 +57,7 @@ namespace Lanefront.Net
         public void RequestRematch(uint seedA, uint seedB, bool skipCountdown = false)
         {
             _aiOpponent.Reset();
-            Runner.StartMatch(seedA, seedB, skipCountdown, _aiOpponent);
+            Runner.StartMatch(seedA, seedB, skipCountdown, _aiOpponent, _customDeckMaskA, 0u);
         }
 
         /// <summary>Re-emits initial world snapshot and player hand state cleanly after attachment.</summary>

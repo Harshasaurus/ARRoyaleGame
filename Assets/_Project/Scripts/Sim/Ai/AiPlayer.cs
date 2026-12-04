@@ -21,7 +21,7 @@ namespace Lanefront.Sim.Ai
         int _commitLane;
 
         /// <summary>Constructs a configurable deterministic AI opponent reading only public board state and own hand.</summary>
-        public AiPlayer(byte playerSlot, AiDifficulty difficulty, int tickRateHz = 20, int laneCount = 3, int leadCardId = -1)
+        public AiPlayer(byte playerSlot, AiDifficulty difficulty, int tickRateHz = 20, int laneCount = 2, int leadCardId = -1)
         {
             PlayerSlot = playerSlot;
             Difficulty = difficulty;
