@@ -44,11 +44,79 @@ namespace Lanefront.Tests.EditMode
             Assert.That(world.Units.TargetId[skyraider], Is.EqualTo(world.Units.UnitId[footman]));
             Assert.That(world.Units.TargetId[mortar], Is.EqualTo(SimConstants.NoTarget));
 
-            // Place another enemy at s=8.0 (dist 3.0 within Mortar [1.5, 6.0]) -> Mortar targets it.
+            // Place another enemy at s=8.0 (dist 3.0 within Mortar [1.5, 4.2]) -> Mortar targets it.
             int midEnemy = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 0, 1, 8.0f);
             SimTestHelper.StepTicks(world, 3);
             Assert.That(world.Units.TargetId[mortar], Is.EqualTo(world.Units.UnitId[midEnemy]));
             Assert.That(world.Units.TargetId[closeEnemy], Is.EqualTo(world.Units.UnitId[mortar]));
+        }
+
+        [Test]
+        public void Mortar_CannotShootEnemyTowerFromBridge_MustCrossPastBridge()
+        {
+            SimWorld world = SimTestHelper.CreateRegulationWorld();
+            // Owner B Left Side Tower sits at s=14.4 with radius 0.75 (edge at 13.65); bridge ends at s=9.1 (center 8.0).
+            int mortar = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 6, 0, 8.0f);
+            world.Step();
+
+            // At bridge center (8.0) and bridge far edge (9.1), Mortar must keep advancing and NOT target the tower.
+            Assert.That(world.Units.TargetId[mortar], Is.EqualTo(SimConstants.NoTarget));
+            Assert.That(world.Units.State[mortar], Is.EqualTo(UnitState.Moving));
+
+            world.Units.PosS[mortar] = 9.1f;
+            world.Step();
+            Assert.That(world.Units.TargetId[mortar], Is.EqualTo(SimConstants.NoTarget));
+
+            // Once Mortar crosses cleanly past the bridge (s=9.5, dist 4.15 <= 4.2), it locks onto the tower.
+            SimTestHelper.StepSeconds(world, 0.6f);
+            Assert.That(world.Units.PosS[mortar], Is.GreaterThan(9.1f));
+            Assert.That(world.Units.TargetId[mortar], Is.EqualTo(SimConstants.BaseTargetSentinel));
+        }
+
+        [Test]
+        public void Movement_AlliesPassSeamlesslyPastStoppedMortarArcherMenderDeployingAndAttackingMelee()
+        {
+            // 1) Stopped Mortar (Attacking enemy tower at 9.5) does not block Footman behind it.
+            SimWorld mortarWorld = SimTestHelper.CreateRegulationWorld();
+            int mortar = SimTestHelper.SpawnDirectUnit(mortarWorld, SimConstants.OwnerA, 6, 0, 9.5f);
+            int footmanBehindMortar = SimTestHelper.SpawnDirectUnit(mortarWorld, SimConstants.OwnerA, 0, 0, 8.5f);
+            SimTestHelper.StepSeconds(mortarWorld, 1.5f);
+            Assert.That(mortarWorld.Units.State[mortar], Is.EqualTo(UnitState.Attacking));
+            Assert.That(mortarWorld.Units.PosS[footmanBehindMortar], Is.GreaterThan(mortarWorld.Units.PosS[mortar] + 0.5f));
+
+            // 2) Stopped Archer (Attacking enemy tower at 9.2) does not block Footman behind it.
+            SimWorld archerWorld = SimTestHelper.CreateRegulationWorld();
+            int archer = SimTestHelper.SpawnDirectUnit(archerWorld, SimConstants.OwnerA, 1, 0, 9.2f);
+            int footmanBehindArcher = SimTestHelper.SpawnDirectUnit(archerWorld, SimConstants.OwnerA, 0, 0, 8.2f);
+            SimTestHelper.StepSeconds(archerWorld, 1.5f);
+            Assert.That(archerWorld.Units.State[archer], Is.EqualTo(UnitState.Attacking));
+            Assert.That(archerWorld.Units.PosS[footmanBehindArcher], Is.GreaterThan(archerWorld.Units.PosS[archer] + 0.5f));
+
+            // 3) Halted Mender (HaltWhenEnemyWithin 3.5) does not block Footman behind it.
+            SimWorld menderWorld = SimTestHelper.CreateRegulationWorld();
+            int mender = SimTestHelper.SpawnDirectUnit(menderWorld, SimConstants.OwnerA, 5, 0, 6.0f);
+            SimTestHelper.SpawnDirectUnit(menderWorld, SimConstants.OwnerB, 3, 0, 9.0f, skipDeploy: false);
+            int footmanBehindMender = SimTestHelper.SpawnDirectUnit(menderWorld, SimConstants.OwnerA, 0, 0, 5.2f);
+            SimTestHelper.StepSeconds(menderWorld, 1.5f);
+            Assert.That(menderWorld.Units.PosS[mender], Is.EqualTo(6.0f).Within(1e-4f));
+            Assert.That(menderWorld.Units.PosS[footmanBehindMender], Is.GreaterThan(menderWorld.Units.PosS[mender] + 0.5f));
+
+            // 4) Deploying front unit does not stall moving Footman behind it.
+            SimWorld deployWorld = SimTestHelper.CreateRegulationWorld();
+            int deployingBulwark = SimTestHelper.SpawnDirectUnit(deployWorld, SimConstants.OwnerA, 3, 0, 5.0f, skipDeploy: false);
+            int footmanBehindDeploy = SimTestHelper.SpawnDirectUnit(deployWorld, SimConstants.OwnerA, 0, 0, 4.6f);
+            SimTestHelper.StepSeconds(deployWorld, 0.8f);
+            Assert.That(deployWorld.Units.State[deployingBulwark], Is.EqualTo(UnitState.Deploying));
+            Assert.That(deployWorld.Units.PosS[footmanBehindDeploy], Is.GreaterThan(deployWorld.Units.PosS[deployingBulwark] + 0.3f));
+
+            // 5) Attacking melee tank at tower (range 0.9 -> s=12.75) lets shorter-range Swarm (0.6 -> s=13.05) step in and attack.
+            SimWorld meleeWorld = SimTestHelper.CreateRegulationWorld();
+            int frontBulwark = SimTestHelper.SpawnDirectUnit(meleeWorld, SimConstants.OwnerA, 3, 0, 12.75f);
+            int rearSwarm = SimTestHelper.SpawnDirectUnit(meleeWorld, SimConstants.OwnerA, 2, 0, 12.0f);
+            SimTestHelper.StepSeconds(meleeWorld, 1.0f);
+            Assert.That(meleeWorld.Units.State[frontBulwark], Is.EqualTo(UnitState.Attacking));
+            Assert.That(meleeWorld.Units.State[rearSwarm], Is.EqualTo(UnitState.Attacking));
+            Assert.That(meleeWorld.Units.PosS[rearSwarm], Is.GreaterThan(meleeWorld.Units.PosS[frontBulwark]));
         }
 
         [Test]

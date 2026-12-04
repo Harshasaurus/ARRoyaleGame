@@ -19,7 +19,7 @@ MonoBehaviour:
   MaxHp: 193
   Damage: 73
   AttackInterval: 2.25
-  Range: 6
+  Range: 4.2
   MinRange: 1.5
   Speed: 0.85
   SplashRadius: 1.2

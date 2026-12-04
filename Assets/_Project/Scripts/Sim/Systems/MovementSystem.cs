@@ -2,10 +2,13 @@ using System;
 
 namespace Lanefront.Sim.Systems
 {
-    /// <summary>Computes next lane positions from previous tick positions with ground blocking/queuing, then commits.</summary>
+    /// <summary>Computes next lane positions from previous tick positions with enemy blocking, advancing-frontliner spacing, and seamless pass-through around stopped or backline allies.</summary>
     public sealed class MovementSystem : ISimSystem
     {
-        /// <summary>Advances moving units while enforcing enemy blocks, friendly queue spacing, Mender halts, and base bounds.</summary>
+        readonly float[] _prelimNextS = new float[SimConstants.MaxUnits];
+        readonly bool[] _canQueueBehind = new bool[SimConstants.MaxUnits];
+
+        /// <summary>Advances moving units while enforcing enemy blocks, advancing frontliner spacing, Mender halts, and base bounds without stalling behind stopped or backline units.</summary>
         public void Execute(SimWorld world, IEventSink events)
         {
             if (world.Phase != MatchPhase.Regulation && world.Phase != MatchPhase.SuddenDeath)
@@ -17,6 +20,7 @@ namespace Lanefront.Sim.Systems
             UnitStore units = world.Units;
             float dt = rules.FixedDt;
 
+            // Pass 1: Compute enemy/base-clamped movement and mark which ground allies actively advance on the frontline.
             for (int i = 0; i < units.ActiveCount; i++)
             {
                 int slot = units.ActiveSlots[i];
@@ -24,13 +28,15 @@ namespace Lanefront.Sim.Systems
 
                 if (units.State[slot] != UnitState.Moving)
                 {
-                    units.NextS[slot] = curPos;
+                    _prelimNextS[slot] = curPos;
+                    _canQueueBehind[slot] = false;
                     continue;
                 }
 
                 if (!rules.TryGetUnit(units.DefId[slot], out UnitStats stats) || stats.Speed <= 0f)
                 {
-                    units.NextS[slot] = curPos;
+                    _prelimNextS[slot] = curPos;
+                    _canQueueBehind[slot] = false;
                     continue;
                 }
 
@@ -39,7 +45,8 @@ namespace Lanefront.Sim.Systems
 
                 if (stats.HaltWhenEnemyWithin > 0f && HasEnemyInLaneWithin(units, myOwner, myLane, curPos, stats.HaltWhenEnemyWithin))
                 {
-                    units.NextS[slot] = curPos;
+                    _prelimNextS[slot] = curPos;
+                    _canQueueBehind[slot] = false;
                     continue;
                 }
 
@@ -67,7 +74,32 @@ namespace Lanefront.Sim.Systems
 
                 if (units.Layer[slot] == UnitLayer.Ground)
                 {
-                    proposedS = ClampForGroundBlockers(units, in rules, slot, myOwner, myLane, curPos, dir, proposedS);
+                    proposedS = ClampForEnemyGroundBlockers(units, slot, myOwner, myLane, curPos, dir, proposedS, rules.EnemyBlockDistance);
+                }
+
+                _prelimNextS[slot] = proposedS;
+
+                // Stopped units (Attacking/Deploying/halted/blocked) and backline ranged/siege/healer troops
+                // (Mortar, Archer, Mender) never stall friendly ground troops behind them.
+                bool isBackline = stats.Range > 1.5f || stats.HealAmount > 0f || stats.HaltWhenEnemyWithin > 0f;
+                bool actuallyAdvances = MathF.Abs(proposedS - curPos) > 1e-4f;
+                _canQueueBehind[slot] = units.Layer[slot] == UnitLayer.Ground && actuallyAdvances && !isBackline;
+            }
+
+            // Pass 2: Enforce FriendlyQueueSpacing only behind actively advancing frontline ground allies.
+            for (int i = 0; i < units.ActiveCount; i++)
+            {
+                int slot = units.ActiveSlots[i];
+                float proposedS = _prelimNextS[slot];
+
+                if (units.State[slot] == UnitState.Moving &&
+                    units.Layer[slot] == UnitLayer.Ground &&
+                    MathF.Abs(proposedS - units.PosS[slot]) > 1e-4f)
+                {
+                    byte myOwner = units.Owner[slot];
+                    byte myLane = units.Lane[slot];
+                    float dir = myOwner == SimConstants.OwnerA ? 1f : -1f;
+                    proposedS = ClampForFriendlyFrontliners(units, _canQueueBehind, slot, myOwner, myLane, units.PosS[slot], dir, proposedS, rules.FriendlyQueueSpacing);
                 }
 
                 units.NextS[slot] = proposedS;
@@ -97,59 +129,83 @@ namespace Lanefront.Sim.Systems
             return false;
         }
 
-        static float ClampForGroundBlockers(
+        static float ClampForEnemyGroundBlockers(
             UnitStore units,
-            in MatchRules rules,
             int slot,
             byte myOwner,
             byte myLane,
             float curPos,
             float dir,
-            float proposedS)
+            float proposedS,
+            float enemyBlockDistance)
         {
-            ushort myId = units.UnitId[slot];
-
             for (int i = 0; i < units.ActiveCount; i++)
             {
                 int other = units.ActiveSlots[i];
-                if (other == slot || units.Lane[other] != myLane || units.Layer[other] != UnitLayer.Ground)
+                if (other == slot || units.Owner[other] == myOwner || units.Lane[other] != myLane || units.Layer[other] != UnitLayer.Ground)
                 {
                     continue;
                 }
 
                 float otherPos = units.PosS[other];
                 float signedAhead = (otherPos - curPos) * dir;
-                bool sameOwner = units.Owner[other] == myOwner;
 
-                if (!sameOwner)
+                // Enemy ground unit ahead or overlapping prevents advancing inside enemyBlockDistance.
+                if (signedAhead < -1e-4f)
                 {
-                    // Enemy ground unit ahead or overlapping prevents advancing inside EnemyBlockDistance.
-                    if (signedAhead < -1e-4f)
-                    {
-                        continue;
-                    }
-
-                    float allowed = dir > 0f
-                        ? MathF.Max(curPos, otherPos - rules.EnemyBlockDistance)
-                        : MathF.Min(curPos, otherPos + rules.EnemyBlockDistance);
-
-                    proposedS = dir > 0f ? MathF.Min(proposedS, allowed) : MathF.Max(proposedS, allowed);
+                    continue;
                 }
-                else
+
+                float allowed = dir > 0f
+                    ? MathF.Max(curPos, otherPos - enemyBlockDistance)
+                    : MathF.Min(curPos, otherPos + enemyBlockDistance);
+
+                proposedS = dir > 0f ? MathF.Min(proposedS, allowed) : MathF.Max(proposedS, allowed);
+            }
+
+            return proposedS;
+        }
+
+        static float ClampForFriendlyFrontliners(
+            UnitStore units,
+            bool[] canQueueBehind,
+            int slot,
+            byte myOwner,
+            byte myLane,
+            float curPos,
+            float dir,
+            float proposedS,
+            float friendlyQueueSpacing)
+        {
+            ushort myId = units.UnitId[slot];
+
+            for (int i = 0; i < units.ActiveCount; i++)
+            {
+                int other = units.ActiveSlots[i];
+                if (other == slot ||
+                    !canQueueBehind[other] ||
+                    units.Owner[other] != myOwner ||
+                    units.Lane[other] != myLane ||
+                    units.Layer[other] != UnitLayer.Ground)
                 {
-                    // Friendly ground unit strictly ahead, or tied on s with lower UnitId, queues at FriendlyQueueSpacing.
-                    bool isAhead = signedAhead > 1e-4f || (MathF.Abs(signedAhead) <= 1e-4f && units.UnitId[other] < myId);
-                    if (!isAhead)
-                    {
-                        continue;
-                    }
-
-                    float allowed = dir > 0f
-                        ? MathF.Max(curPos, otherPos - rules.FriendlyQueueSpacing)
-                        : MathF.Min(curPos, otherPos + rules.FriendlyQueueSpacing);
-
-                    proposedS = dir > 0f ? MathF.Min(proposedS, allowed) : MathF.Max(proposedS, allowed);
+                    continue;
                 }
+
+                float otherPos = units.PosS[other];
+                float signedAhead = (otherPos - curPos) * dir;
+
+                // Advancing friendly frontline ground unit ahead (or tied on s with lower UnitId) queues at friendlyQueueSpacing.
+                bool isAhead = signedAhead > 1e-4f || (MathF.Abs(signedAhead) <= 1e-4f && units.UnitId[other] < myId);
+                if (!isAhead)
+                {
+                    continue;
+                }
+
+                float allowed = dir > 0f
+                    ? MathF.Max(curPos, otherPos - friendlyQueueSpacing)
+                    : MathF.Min(curPos, otherPos + friendlyQueueSpacing);
+
+                proposedS = dir > 0f ? MathF.Min(proposedS, allowed) : MathF.Max(proposedS, allowed);
             }
 
             return proposedS;

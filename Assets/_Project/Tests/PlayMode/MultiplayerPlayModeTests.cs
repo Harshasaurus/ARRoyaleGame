@@ -520,7 +520,7 @@ namespace Lanefront.Tests.PlayMode
                 new UnitStats(3, UnitLayer.Ground, TargetMask.Ground, 900f, 55f, 1.5f, 0.9f, 0f, 0.8f, 0f, 0f, 0f, 0f, 1f, 0f, 1.0f),
                 new UnitStats(4, UnitLayer.Air,    TargetMask.Both,   220f, 40f, 1.2f, 1.0f, 0f, 1.5f, 0f, 0f, 0f, 0f, 1f, 0f, 1.0f),
                 new UnitStats(5, UnitLayer.Ground, TargetMask.None,   140f,  0f, 0.0f, 0.0f, 0f, 1.1f, 0f, 25f, 1.5f, 3.0f, 1f, 3.5f, 1.0f),
-                new UnitStats(6, UnitLayer.Ground, TargetMask.Ground, 160f, 70f, 2.5f, 6.0f, 1.5f, 0.9f, 1.2f, 0f, 0f, 0f, 1f, 0f, 1.0f),
+                new UnitStats(6, UnitLayer.Ground, TargetMask.Ground, 160f, 70f, 2.5f, 4.2f, 1.5f, 0.9f, 1.2f, 0f, 0f, 0f, 1f, 0f, 1.0f),
                 new UnitStats(7, UnitLayer.Ground, TargetMask.Ground, 700f, 90f, 1.2f, 1.0f, 0f, 1.1f, 0f, 0f, 0f, 0f, 2.0f, 0f, 1.0f)
             };
             CardStats[] cards =

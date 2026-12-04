@@ -113,7 +113,7 @@ namespace Lanefront.Data.Editor
                     tint: new Color(0.95f, 0.45f, 0.68f)),
 
                 UpsertUnit($"{UnitsFolder}/Unit_6_Mortar.asset", 6, "Mortar", UnitLayer.Ground, TargetMask.Ground,
-                    maxHp: 193f, damage: 73f, attackInterval: 2.25f, range: 6.0f, minRange: 1.5f, speed: 0.85f,
+                    maxHp: 193f, damage: 73f, attackInterval: 2.25f, range: 4.2f, minRange: 1.5f, speed: 0.85f,
                     splashRadius: 1.2f, healAmount: 0f, healInterval: 0f, healRange: 0f, firstHitMult: 1f, haltWithin: 0f,
                     tint: new Color(0.92f, 0.46f, 0.16f)),
 
