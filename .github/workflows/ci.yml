@@ -49,7 +49,7 @@ jobs:
               echo "::error::Missing .meta file for ${f}"
               missing=$((missing + 1))
             fi
-          done < <(find Assets/_Project -type f ! -name '*.meta' ! -name '.DS_Store' -print0)
+          done < <(find Assets/_Project -type f ! -name '*.meta' ! -name '.*' -print0)
           [ "$missing" -eq 0 ]
 
   editmode-tests:
