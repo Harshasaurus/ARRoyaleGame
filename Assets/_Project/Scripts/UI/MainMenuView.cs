@@ -830,7 +830,7 @@ namespace Lanefront.UI
 
             if (_deckFeatureSubLabel != null)
             {
-                _deckFeatureSubLabel.text = $"{avgCost:0.00} Avg · 8/8";
+                _deckFeatureSubLabel.text = $"{avgCost:0.00}\nAvg";
             }
 
             if (_deckCardButtons == null)

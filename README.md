@@ -27,8 +27,9 @@
   - Two flanking bridges (`Left` / `Right`) guarded by `1500 HP` Watchtowers shielding a centered, **sleep-until-engaged `3000 HP` King Tower** (`IsAwake` activates on King damage or Side Tower collapse).
   - Live **`0–3` Crown** scoring (`3` on King fall, `+1` per destroyed Side Tower) and dynamic **Pocket Deploy Unlock** (`+4.5 m` forward expansion along open lanes).
 - **12-Card Roster & Custom 8-Card Deck Builder**:
-  - **9 Articulated 3D Troop Miniatures**: `Footman`, `Archer`, `Swarm x3`, `Bulwark`, `Skyraider`, `Mender`, `Mortar`, `Warlord`, and **Lancer** — each built procedurally with studio-rendered 3D portrait card icons (`CardIcon_0..11`).
+  - **9 Sculpted 3D Troop Miniatures**: `Footman`, `Archer`, `Swarm x3`, `Bulwark`, `Skyraider`, `Mender`, `Mortar`, `Warlord`, and **Lancer** — sculpted `.fbx` models (`Assets/_Project/Resources/TroopModels/`) preserving articulated animation pivots, dynamic team color zoning, and studio-rendered 3D portrait card icons (`CardIcon_0..11`).
   - **3 Cast-Anywhere Instant Spells**: `Fireball` (meteor AoE blast + tower damage), `Frost` (`4.0s` slow zone), and `Rage` (`4.5s` haste zone).
+  - **Seamless Lane Movement & Painted Clash UI**: Two-pass `MovementSystem` routing lets trailing allies bypass stationary units (including `4.2 m` siege Mortars), paired with painted Citadel/BattleMat menus and compact tower HP bars.
   - Interactive modal swaps active `8/8` decks seamlessly, persists via `ISettingsService.DeckMask`, and syncs over NGO.
 - **Authoritative 2-Player Multiplayer + Emotes + Match Replay**:
   - Zero-cloud **Wi-Fi / Hotspot LAN** hosting (`7`-character Crockford Base32 room codes + UDP auto-discovery) with optional Unity Relay fallback.
@@ -45,7 +46,7 @@ Lanefront.App  ──▶  UI / Presentation / Net / AR / Data  ──▶  Lanefr
                                                           ──▶  Lanefront.Core
 ```
 
-- **Automated Tests (`Unity CLI`)**: **57/57 EditMode** and **22/22 PlayMode** tests passing cleanly ([QA_M6.md](docs/QA_M6.md)).
+- **Automated Tests (`Unity CLI`)**: **59/59 EditMode** and **22/22 PlayMode** tests passing cleanly ([QA_M6.md](docs/QA_M6.md)).
 - **Performance & Memory**: **`0 B` steady-state managed GC allocations** verified across 32+ active units + active SpellZones, 20-unit NGO snapshot codec/replica loops, and 120-frame Spell/Lancer combat runs (`< 2.0 ms` per 20 Hz sim tick).
 - **Architecture Decision Records**: [`0001`](docs/decisions/0001-host-authoritative-lane-simulation.md), [`0002`](docs/decisions/0002-printed-marker-shared-origin.md), [`0003`](docs/decisions/0003-plain-data-units-over-networkobject.md), [`0004`](docs/decisions/0004-procedural-animation-over-rigs.md).
 

@@ -41,6 +41,7 @@ namespace Lanefront.UI
         [SerializeField] TMP_Text _energyNumberLabel;
         [SerializeField] CardSlotView[] _cardSlots = new CardSlotView[4];
         [SerializeField] Image _nextCardBg;
+        [SerializeField] Image _nextCardIcon;
         [SerializeField] TMP_Text _nextCardLabel;
 
         [Header("Transient Banners")]
@@ -359,6 +360,12 @@ namespace Lanefront.UI
         public void SetTopBarContainer(GameObject topBarContainer)
         {
             _topBarContainer = topBarContainer;
+        }
+
+        /// <summary>Registers optional next-card icon portrait Image cleanly without changing scene setup signature.</summary>
+        public void SetNextCardIcon(Image nextIcon)
+        {
+            _nextCardIcon = nextIcon;
         }
 
         /// <summary>Assigns optional AR camera controls built by M3ProjectSetup for Match_AR.</summary>
@@ -790,7 +797,7 @@ namespace Lanefront.UI
             {
                 _lastCrownsA = myCrowns;
                 _lastCrownsB = oppCrowns;
-                _crownsLabel.SetText("YOU {0}*  -  *{1} FOE", myCrowns, oppCrowns);
+                _crownsLabel.SetText("YOU {0}  -  {1} FOE", myCrowns, oppCrowns);
             }
         }
 
@@ -898,16 +905,16 @@ namespace Lanefront.UI
                 if (segFrac >= 0.999f)
                 {
                     seg.color = _feed.SurgeActive
-                        ? new Color(0.92f, 0.45f, 1.0f, 1f)
-                        : new Color(0.714f, 0.424f, 1.0f, 1f);
+                        ? new Color(1.00f, 0.45f, 0.96f, 1f)
+                        : new Color(0.86f, 0.18f, 0.90f, 1f);
                 }
                 else if (segFrac > 0.02f)
                 {
-                    seg.color = Color.Lerp(new Color(0.14f, 0.16f, 0.24f, 0.92f), new Color(0.55f, 0.30f, 0.85f, 1f), segFrac);
+                    seg.color = Color.Lerp(new Color(0.16f, 0.11f, 0.24f, 0.94f), new Color(0.68f, 0.14f, 0.72f, 1f), segFrac);
                 }
                 else
                 {
-                    seg.color = new Color(0.10f, 0.12f, 0.20f, 0.92f);
+                    seg.color = new Color(0.11f, 0.09f, 0.18f, 0.92f);
                 }
             }
         }
@@ -933,8 +940,18 @@ namespace Lanefront.UI
                 CardDefinition nextDef = _feed.GetCardDefinition(_feed.NextCardId);
                 if (nextDef != null)
                 {
-                    if (_nextCardBg != null) _nextCardBg.color = nextDef.AccentColor;
-                    if (_nextCardLabel != null) _nextCardLabel.text = $"{nextDef.Cost}  {nextDef.DisplayName}";
+                    if (_nextCardBg != null) _nextCardBg.color = _nextCardIcon != null ? Color.white : nextDef.AccentColor;
+                    if (_nextCardIcon != null && nextDef.Icon != null)
+                    {
+                        _nextCardIcon.sprite = nextDef.Icon;
+                        _nextCardIcon.color = Color.white;
+                    }
+                    if (_nextCardLabel != null)
+                    {
+                        _nextCardLabel.text = _nextCardIcon != null
+                            ? nextDef.DisplayName
+                            : $"{nextDef.Cost}  {nextDef.DisplayName}";
+                    }
                 }
             }
         }

@@ -9,7 +9,7 @@
 
 | Suite / Check | Result | Scope Covered |
 |---|---|---|
-| `unity test --mode EditMode` | **57 passed, 0 failed, 0 skipped** | `Sim` determinism, 2-lane targeting & pocket bounds, dormant King Tower & `0–3` Crowns, `Fireball`/`Frost`/`Rage` spells, `LastMatchReplayStore` binary round-trip, `MatchDataValidator` (`12` cards / `9` units), `M6PerformanceAndQaTests` |
+| `unity test --mode EditMode` | **59 passed, 0 failed, 0 skipped** | `Sim` determinism, 2-lane targeting & pocket bounds, dormant King Tower & `0–3` Crowns, `Fireball`/`Frost`/`Rage` spells, Mortar `4.2 m` range & `MovementSystem` pass-through, `LastMatchReplayStore` binary round-trip, `MatchDataValidator` (`12` cards / `9` units), `M6PerformanceAndQaTests` |
 | `unity test --mode PlayMode` | **22 passed, 0 failed, 0 skipped** | `MainMenu` CTA/animations & 12-card interactive Deck Builder mask persistence, `Match_Flat` combat + Emotes + Crowns + Replay save, `Match_AR` BattleMat/plane placement & torch, 2-peer UDP NGO host/client soak, `M6QaPlayModeTests` missing-script check across all 3 scenes |
 | `unity projects verify` | **Passed (exit code 0)** | Zero compile errors or asset/scene errors |
 | `M0BuildRunner.BuildAndroid` | **Succeeded (exit code 0)** | `Builds/ARRoyale-M6.apk` (`52,956,794` bytes) |

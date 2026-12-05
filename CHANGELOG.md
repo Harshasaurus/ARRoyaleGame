@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0] — 2026-12-06
+### Added & Improved
+- **Sculpted 3D Troop Models (`TroopModels/Troop_0..8.fbx`)**: Upgraded all 9 troop archetypes (`Footman`, `Archer`, `Swarm`, `Bulwark`, `Skyraider`, `Mender`, `Mortar`, `Warlord`, `Lancer`) to multi-part beveled Blender `.fbx` models imported cleanly without duplicate materials via `TroopModelAssetPostprocessor`, preserving `UnitView` articulated pivots (`Spine`, `Head`, `ArmL`, `ArmR`, `SpecialPivot`), `MaterialPropertyBlock` team tinting, and studio-rendered card portraits (`CardIcon_0..11.png`).
+- **Painted Clash UI & Compact Tower HUD**: Handcrafted Citadel/Arena Diorama UI pack (`ClashUiSkinGenerator`, `MainMenuView`, `MatchHudView`, `ArenaBoardView`) plus compact non-obstructive world-space tower HP bars (`BaseView`).
+- **Mortar Range & Seamless Lane Pathing**: Tuned Mortar siege range to `4.2 m` so units must cross the bridge before firing on towers, and updated `MovementSystem` so trailing troops pass smoothly around stopped backline/siege units.
+- **Verification**: `unity projects verify` clean, **59/59 EditMode** and **22/22 PlayMode** tests passing.
+
 ## [1.0.0] — 2026-12-04 (M7 Release)
 ### Added
 - **2-Lane, 3-Tower Arena (`LaneCount = 2`, `LaneSpacing = 5.0 m`)**: Left and Right lane Watchtowers (`1500 HP`) guarding a sleep-until-engaged `3000 HP` King Keep (`Bases[0..1]`), with live `0–3` Crown scoring and open-lane forward Pocket Deploy (`+4.5 m`).

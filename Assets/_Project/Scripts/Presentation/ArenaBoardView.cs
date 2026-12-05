@@ -54,6 +54,7 @@ namespace Lanefront.Presentation
             _pocketRightOpen = false;
 
             Material opaqueLit = MiniVisualMaterials.GetSharedOpaqueLit();
+            Material grassLit = MiniVisualMaterials.GetSharedCheckeredGrassLit();
             Material transparent = MiniVisualMaterials.GetSharedTransparent();
 
             float length = rules.LaneLength;
@@ -67,8 +68,8 @@ namespace Lanefront.Presentation
             // Wooden diorama base slab (hidden cleanly in AR BattleMat pass-through mode)
             CreateBox("WoodenFrame", _opaqueSurfaceRoot.transform, new Vector3(0f, -0.18f, 0f), new Vector3(boardWidth, 0.36f, boardLength), opaqueLit, _baseWoodTint);
 
-            // Grass top bed
-            CreateBox("GrassSurface", _opaqueSurfaceRoot.transform, new Vector3(0f, -0.02f, 0f), new Vector3(boardWidth - 0.8f, 0.06f, boardLength - 0.8f), opaqueLit, MiniVisualMaterials.GrassColor);
+            // Checkered grass top bed
+            CreateBox("GrassSurface", _opaqueSurfaceRoot.transform, new Vector3(0f, -0.02f, 0f), new Vector3(boardWidth - 0.8f, 0.06f, boardLength - 0.8f), grassLit, MiniVisualMaterials.GrassColor);
 
             // Three stone lanes from A base (s=0) to B base (s=16)
             float centerLane = (rules.LaneCount - 1) * 0.5f;

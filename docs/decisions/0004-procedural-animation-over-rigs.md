@@ -17,3 +17,7 @@ Represent all 9 unit archetypes and combat bursts via **procedural hierarchical 
 - Zero runtime GC allocations across continuous 20 Hz combat and rendering frames.
 - Tiny APK footprint and fast batch-mode asset generation/verification.
 - Easily replaceable later with skeletal/VFX Graph packs per prefab slot without modifying `Lanefront.Sim`, `Lanefront.Net`, or `MatchPresentationFeed`.
+
+## Addendum (2026-12-06 — Sculpted Static `.fbx` Hierarchy)
+- Upgraded all 9 troop archetypes from runtime `GameObject.CreatePrimitive` blocks to sculpted, beveled multi-part `.fbx` hierarchies (`Assets/_Project/Resources/TroopModels/Troop_0..8.fbx`, imported material-free and non-readable via `TroopModelAssetPostprocessor`).
+- `UnitModelBuilder.BuildArchetypeModel` binds the exact same `Spine / Head / ArmL / ArmR / SpecialPivot` transforms, `MiniVisualMaterials.GetSharedOpaqueLit()` shared material, and `__PRI` / `__SEC` / `__ACC` `MaterialPropertyBlock` tint zones—preserving procedural animation and `0 B/frame` steady-state GC with primitive builders kept as fallback.

@@ -9,15 +9,16 @@ namespace Lanefront.Presentation
         public static readonly int ColorId = Shader.PropertyToID("_Color");
 
         static Material _sharedOpaqueLit;
+        static Material _sharedGrassLit;
         static Material _sharedUnlit;
         static Material _sharedTransparent;
 
         public static readonly Color TeamAColor = new Color(0.180f, 0.490f, 1.000f, 1f); // #2E7DFF
         public static readonly Color TeamBColor = new Color(0.910f, 0.271f, 0.235f, 1f); // #E8453C
-        public static readonly Color WoodColor = new Color(0.545f, 0.369f, 0.235f, 1f);  // #8B5E3C
-        public static readonly Color StoneColor = new Color(0.655f, 0.639f, 0.604f, 1f); // #A7A39A
-        public static readonly Color GrassColor = new Color(0.420f, 0.639f, 0.408f, 1f); // #6BA368
-        public static readonly Color RiverColor = new Color(0.310f, 0.702f, 0.851f, 1f); // #4FB3D9
+        public static readonly Color WoodColor = new Color(0.585f, 0.376f, 0.204f, 1f);  // #956034
+        public static readonly Color StoneColor = new Color(0.765f, 0.725f, 0.635f, 1f); // #C3B9A2
+        public static readonly Color GrassColor = new Color(0.478f, 0.745f, 0.286f, 1f); // #7ABE49
+        public static readonly Color RiverColor = new Color(0.212f, 0.745f, 0.902f, 1f); // #36BEE6
 
         /// <summary>Returns shared GPU-instanced URP Lit material without duplicating materials per object.</summary>
         public static Material GetSharedOpaqueLit()
@@ -40,6 +41,41 @@ namespace Lanefront.Presentation
             };
             _sharedOpaqueLit.SetFloat("_Smoothness", 0.28f);
             return _sharedOpaqueLit;
+        }
+
+        /// <summary>Returns shared checkered turf URP Lit material giving tabletop arenas mowed Clash-style grid squares.</summary>
+        public static Material GetSharedCheckeredGrassLit()
+        {
+            if (_sharedGrassLit != null)
+            {
+                return _sharedGrassLit;
+            }
+
+            Material baseMat = GetSharedOpaqueLit();
+            _sharedGrassLit = new Material(baseMat)
+            {
+                name = "Shared_MiniatureLit_CheckeredGrass",
+                enableInstancing = true
+            };
+
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Repeat
+            };
+            Color32 lightTile = new Color32(255, 255, 255, 255);
+            Color32 darkTile = new Color32(216, 224, 212, 255);
+            tex.SetPixels32(new[] { lightTile, darkTile, darkTile, lightTile });
+            tex.Apply(false, true);
+
+            _sharedGrassLit.mainTexture = tex;
+            _sharedGrassLit.mainTextureScale = new Vector2(5f, 8f);
+            if (_sharedGrassLit.HasProperty("_BaseMap"))
+            {
+                _sharedGrassLit.SetTexture("_BaseMap", tex);
+                _sharedGrassLit.SetTextureScale("_BaseMap", new Vector2(5f, 8f));
+            }
+            return _sharedGrassLit;
         }
 
         /// <summary>Returns shared URP Unlit material suitable for crisp UI quads and health bars.</summary>

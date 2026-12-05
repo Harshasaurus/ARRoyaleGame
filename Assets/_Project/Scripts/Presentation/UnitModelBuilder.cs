@@ -41,8 +41,50 @@ namespace Lanefront.Presentation
         static readonly Color OakWoodColor = new Color(0.52f, 0.34f, 0.19f);
         static readonly Color HealGlowColor = new Color(0.28f, 0.96f, 0.56f);
         static readonly Color EmberGlowColor = new Color(1.00f, 0.52f, 0.12f);
+        static readonly Color FurColor = new Color(0.54f, 0.40f, 0.28f);
 
-        /// <summary>Constructs the complete articulated 3D miniature hierarchy for defId (0..7) beneath visualPivot.</summary>
+        static readonly string[] TroopResourcePaths =
+        {
+            "TroopModels/Troop_0_Footman",
+            "TroopModels/Troop_1_Archer",
+            "TroopModels/Troop_2_Swarm",
+            "TroopModels/Troop_3_Bulwark",
+            "TroopModels/Troop_4_Skyraider",
+            "TroopModels/Troop_5_Mender",
+            "TroopModels/Troop_6_Mortar",
+            "TroopModels/Troop_7_Warlord",
+            "TroopModels/Troop_8_Lancer"
+        };
+
+        static readonly float[] ArchetypePadScales =
+        {
+            0.68f, // 0 Footman
+            0.62f, // 1 Archer
+            0.50f, // 2 Swarm
+            0.94f, // 3 Bulwark
+            0.66f, // 4 Skyraider
+            0.66f, // 5 Mender
+            0.80f, // 6 Mortar
+            0.96f, // 7 Warlord
+            0.72f  // 8 Lancer
+        };
+
+        static readonly float[] ArchetypeHealthBarHeights =
+        {
+            1.48f, // 0 Footman
+            1.44f, // 1 Archer
+            1.05f, // 2 Swarm
+            1.75f, // 3 Bulwark
+            1.15f, // 4 Skyraider
+            1.50f, // 5 Mender
+            1.38f, // 6 Mortar
+            1.88f, // 7 Warlord
+            1.62f  // 8 Lancer
+        };
+
+        static readonly GameObject[] CachedFbxPrefabs = new GameObject[9];
+
+        /// <summary>Constructs the complete articulated 3D miniature hierarchy for defId (0..8) beneath visualPivot.</summary>
         public static void BuildArchetypeModel(
             Transform visualPivot,
             byte defId,
@@ -53,9 +95,9 @@ namespace Lanefront.Presentation
         {
             rig = new UnitRigHandles
             {
-                PrimaryParts = new Renderer[6],
-                SecondaryParts = new Renderer[6],
-                AccentParts = new Renderer[6],
+                PrimaryParts = new Renderer[16],
+                SecondaryParts = new Renderer[16],
+                AccentParts = new Renderer[16],
                 BasePadScale = 0.68f,
                 HealthBarHeight = 1.45f
             };
@@ -63,6 +105,14 @@ namespace Lanefront.Presentation
             Material litMat = MiniVisualMaterials.GetSharedOpaqueLit();
             Color armorPrimary = Color.Lerp(unitTint, teamColor, 0.42f);
             Color clothAccent = Color.Lerp(teamColor, Color.white, 0.15f);
+
+            if (TryBuildFromFbx(visualPivot, defId, litMat, block, armorPrimary, clothAccent, ref rig))
+            {
+                if (rig.ArmLeft != null) { rig.RestArmLeftPos = rig.ArmLeft.localPosition; rig.RestArmLeftRot = rig.ArmLeft.localRotation; }
+                if (rig.ArmRight != null) { rig.RestArmRightPos = rig.ArmRight.localPosition; rig.RestArmRightRot = rig.ArmRight.localRotation; }
+                if (rig.SpecialPivot != null) { rig.RestSpecialPos = rig.SpecialPivot.localPosition; rig.RestSpecialRot = rig.SpecialPivot.localRotation; }
+                return;
+            }
 
             var spineGo = new GameObject("Spine");
             spineGo.transform.SetParent(visualPivot, false);
@@ -347,6 +397,134 @@ namespace Lanefront.Presentation
             AddPart(armR, "LanceGrip", PrimitiveType.Cylinder, new Vector3(0f, 0f, 0.14f), new Vector3(0.045f, 0.24f, 0.045f), Quaternion.Euler(78f, 0f, 0f), mat, block, OakWoodColor);
             AddPart(armR, "LanceCone", PrimitiveType.Cylinder, new Vector3(0f, 0.07f, 0.44f), new Vector3(0.08f, 0.26f, 0.08f), Quaternion.Euler(78f, 0f, 0f), mat, block, GoldTrimColor);
             AddPart(armR, "LanceTip", PrimitiveType.Capsule, new Vector3(0f, 0.13f, 0.68f), new Vector3(0.04f, 0.14f, 0.04f), Quaternion.Euler(78f, 0f, 0f), mat, block, SteelColor);
+        }
+
+        static bool TryBuildFromFbx(
+            Transform visualPivot,
+            byte defId,
+            Material litMat,
+            MaterialPropertyBlock block,
+            Color primary,
+            Color team,
+            ref UnitRigHandles rig)
+        {
+            if (defId >= TroopResourcePaths.Length)
+            {
+                return false;
+            }
+
+            GameObject prefab = CachedFbxPrefabs[defId];
+            if (prefab == null)
+            {
+                prefab = Resources.Load<GameObject>(TroopResourcePaths[defId]);
+                CachedFbxPrefabs[defId] = prefab;
+            }
+
+            if (prefab == null)
+            {
+                return false;
+            }
+
+            rig.BasePadScale = ArchetypePadScales[defId];
+            rig.HealthBarHeight = ArchetypeHealthBarHeights[defId];
+
+            GameObject instance = Object.Instantiate(prefab, visualPivot, false);
+            instance.name = "ModelRoot";
+            instance.transform.localPosition = Vector3.zero;
+            instance.transform.localRotation = Quaternion.identity;
+            instance.transform.localScale = Vector3.one;
+
+            rig.Spine = FindChildRecursive(instance.transform, "Spine") ?? instance.transform;
+            rig.Head = FindChildRecursive(instance.transform, "Head");
+            rig.ArmLeft = FindChildRecursive(instance.transform, "ArmL");
+            rig.ArmRight = FindChildRecursive(instance.transform, "ArmR");
+            rig.SpecialPivot = FindChildRecursive(instance.transform, "SpecialPivot");
+
+            MeshRenderer[] renderers = instance.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                MeshRenderer renderer = renderers[i];
+                Collider col = renderer.GetComponent<Collider>();
+                if (col != null)
+                {
+                    if (Application.isPlaying) Object.Destroy(col);
+                    else Object.DestroyImmediate(col);
+                }
+
+                renderer.sharedMaterial = litMat;
+                Color colValue = ResolvePartZoneAndColor(renderer.gameObject.name, primary, team, out int zone);
+                MiniVisualMaterials.SetRendererColor(renderer, block, colValue);
+
+                if (zone == 1 && rig.PrimaryCount < rig.PrimaryParts.Length)
+                {
+                    rig.PrimaryParts[rig.PrimaryCount++] = renderer;
+                }
+                else if (zone == 2 && rig.SecondaryCount < rig.SecondaryParts.Length)
+                {
+                    rig.SecondaryParts[rig.SecondaryCount++] = renderer;
+                }
+                else if (zone == 3 && rig.AccentCount < rig.AccentParts.Length)
+                {
+                    rig.AccentParts[rig.AccentCount++] = renderer;
+                }
+            }
+
+            return true;
+        }
+
+        static Transform FindChildRecursive(Transform root, string exactName)
+        {
+            if (root == null)
+            {
+                return null;
+            }
+
+            if (string.Equals(root.name, exactName, System.StringComparison.Ordinal))
+            {
+                return root;
+            }
+
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform found = FindChildRecursive(root.GetChild(i), exactName);
+                if (found != null)
+                {
+                    return found;
+                }
+            }
+
+            return null;
+        }
+
+        static Color ResolvePartZoneAndColor(string partName, Color primary, Color team, out int zone)
+        {
+            zone = 0;
+            if (string.IsNullOrEmpty(partName))
+            {
+                return SteelColor;
+            }
+
+            int idx = partName.IndexOf("__", System.StringComparison.Ordinal);
+            if (idx < 0 || idx + 5 > partName.Length)
+            {
+                return SteelColor;
+            }
+
+            int tagStart = idx + 2;
+            if (string.CompareOrdinal(partName, tagStart, "PRI", 0, 3) == 0) { zone = 1; return primary; }
+            if (string.CompareOrdinal(partName, tagStart, "SEC", 0, 3) == 0) { zone = 2; return team; }
+            if (string.CompareOrdinal(partName, tagStart, "ACC", 0, 3) == 0) { zone = 3; return team; }
+            if (string.CompareOrdinal(partName, tagStart, "STL", 0, 3) == 0) return SteelColor;
+            if (string.CompareOrdinal(partName, tagStart, "IRN", 0, 3) == 0) return DarkIronColor;
+            if (string.CompareOrdinal(partName, tagStart, "GLD", 0, 3) == 0) return GoldTrimColor;
+            if (string.CompareOrdinal(partName, tagStart, "SKN", 0, 3) == 0) return SkinWarmColor;
+            if (string.CompareOrdinal(partName, tagStart, "GOB", 0, 3) == 0) return GoblinGreenColor;
+            if (string.CompareOrdinal(partName, tagStart, "LTH", 0, 3) == 0) return LeatherColor;
+            if (string.CompareOrdinal(partName, tagStart, "OAK", 0, 3) == 0) return OakWoodColor;
+            if (string.CompareOrdinal(partName, tagStart, "HEL", 0, 3) == 0) return HealGlowColor;
+            if (string.CompareOrdinal(partName, tagStart, "EMB", 0, 3) == 0) return EmberGlowColor;
+            if (string.CompareOrdinal(partName, tagStart, "FUR", 0, 3) == 0) return FurColor;
+            return SteelColor;
         }
 
         static Transform MakePivot(Transform parent, string name, Vector3 localPos)

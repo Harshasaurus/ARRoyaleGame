@@ -15,17 +15,25 @@ namespace Lanefront.App.Editor
         public sealed class UiSkinPack
         {
             public Texture2D QuiltedBgTex;
+            public Sprite CitadelBackdrop;
             public Sprite RadialSpotlight;
             public Sprite PanelNavy;
             public Sprite PanelDark;
+            public Sprite PlaqueIron;
+            public Sprite WoodFrame;
+            public Sprite ParchmentCard;
             public Sprite FeatureCard;
             public Sprite RibbonGold;
+            public Sprite RibbonBanner;
             public Sprite DockBar;
             public Sprite DockTabActive;
             public Sprite ButtonGold;
             public Sprite ButtonBlue;
             public Sprite ButtonNavy;
+            public Sprite ButtonBronze;
             public Sprite ButtonRed;
+            public Sprite BadgeCrimson;
+            public Sprite SpeechBubble;
             public Sprite CardFrame;
             public Sprite BarFill;
             public Sprite ElixirOrb;
@@ -56,47 +64,58 @@ namespace Lanefront.App.Editor
             var pack = new UiSkinPack
             {
                 QuiltedBgTex = WriteAndImportQuiltedBg($"{UiArtDir}/UiQuiltedBg.png"),
+                CitadelBackdrop = LoadMenuIconOrFallback($"{UiArtDir}/UiCitadelBackdrop.png", null),
                 RadialSpotlight = WriteAndImportRadialSpotlight($"{UiArtDir}/UiRadialSpotlight.png"),
                 PanelNavy = WriteAndImport9Slice($"{UiArtDir}/UiPanelNavy.png", 128, 128, 22f, 32,
-                    Hex("#243D5C"), Hex("#1B314D"), Hex("#14243A"), Hex("#0C1626"), Hex("#7EAEE8"), 0.36f, bottomLipHeight: 0f, Hex("#0C1626"), borderPx: 3.2f),
+                    Hex("#2C486C"), Hex("#1E3350"), Hex("#14243B"), Hex("#0C1524"), Hex("#8BB9F0"), 0.40f, bottomLipHeight: 4f, Hex("#0F1B2E"), borderPx: 3.4f),
                 PanelDark = WriteAndImport9Slice($"{UiArtDir}/UiPanelDark.png", 128, 128, 18f, 28,
-                    Hex("#111D2D"), Hex("#0D1726"), Hex("#0A1220"), Hex("#060B14"), Hex("#3E628F"), 0.24f, bottomLipHeight: 0f, Hex("#060B14"), borderPx: 2.8f),
+                    Hex("#182538"), Hex("#111B2B"), Hex("#0B1320"), Hex("#060A12"), Hex("#4B6D9A"), 0.28f, bottomLipHeight: 0f, Hex("#060A12"), borderPx: 3.0f),
+                PlaqueIron = WriteAndImportIronPlaque($"{UiArtDir}/UiPlaqueIron.png"),
+                WoodFrame = WriteAndImportWoodFrame($"{UiArtDir}/UiWoodFrame.png"),
+                ParchmentCard = WriteAndImport9Slice($"{UiArtDir}/UiParchmentCard.png", 128, 128, 20f, 30,
+                    Hex("#FFFDF4"), Hex("#F4E5C3"), Hex("#DFC38D"), Hex("#161B26"), Color.white, 0.85f, bottomLipHeight: 9f, Hex("#9C7A3C"), borderPx: 3.4f),
                 FeatureCard = WriteAndImport9Slice($"{UiArtDir}/UiFeatureCard.png", 128, 128, 18f, 26,
-                    new Color(0.06f, 0.16f, 0.28f, 0.72f), new Color(0.05f, 0.13f, 0.24f, 0.72f), new Color(0.04f, 0.10f, 0.20f, 0.76f),
-                    Hex("#2A5B8E"), Hex("#4B87C4"), 0.22f, bottomLipHeight: 0f, Hex("#2A5B8E"), borderPx: 2.6f),
+                    Hex("#FFFDF4"), Hex("#F4E5C3"), Hex("#DFC38D"), Hex("#161B26"), Color.white, 0.80f, bottomLipHeight: 9f, Hex("#9C7A3C"), borderPx: 3.2f),
                 RibbonGold = WriteAndImport9Slice($"{UiArtDir}/UiRibbonGold.png", 128, 128, 18f, 28,
-                    Hex("#472E14"), Hex("#3B2510"), Hex("#2A1B0E"), Hex("#F6B93B"), Hex("#FFE596"), 0.22f, bottomLipHeight: 0f, Hex("#F6B93B"), borderPx: 3.4f),
+                    Hex("#523618"), Hex("#3E2811"), Hex("#2B1B0C"), Hex("#F7BC38"), Hex("#FFE89E"), 0.28f, bottomLipHeight: 0f, Hex("#F7BC38"), borderPx: 3.6f),
+                RibbonBanner = WriteAndImport9Slice($"{UiArtDir}/UiRibbonBanner.png", 128, 64, 10f, 18,
+                    Hex("#364D73"), Hex("#243554"), Hex("#17233B"), Hex("#D69E36"), Hex("#A8C9FF"), 0.30f, bottomLipHeight: 3f, Hex("#101A2C"), borderPx: 2.8f),
                 DockBar = WriteAndImport9Slice($"{UiArtDir}/UiDockBar.png", 64, 64, 0f, 8,
                     Hex("#304763"), Hex("#273B54"), Hex("#1E2F45"), Hex("#0C1524"), Hex("#5A7EA8"), 0.28f, bottomLipHeight: 0f, Hex("#0C1524"), borderPx: 2.0f),
                 DockTabActive = WriteAndImport9Slice($"{UiArtDir}/UiDockTabActive.png", 128, 128, 18f, 26,
                     Hex("#5278A6"), Hex("#43638B"), Hex("#334E70"), Hex("#0C1524"), Hex("#8CC2FF"), 0.75f, bottomLipHeight: 0f, Hex("#0C1524"), borderPx: 2.8f),
                 ButtonGold = WriteAndImport9Slice($"{UiArtDir}/UiButtonGold.png", 128, 128, 22f, 36,
-                    Hex("#FFE14D"), Hex("#FFB703"), Hex("#F29300"), Hex("#141B29"), Hex("#FFFBD2"), 0.85f, bottomLipHeight: 11f, Hex("#8E4B00"), borderPx: 3.4f),
+                    Hex("#FFE85C"), Hex("#FFB70F"), Hex("#EB8900"), Hex("#16120B"), Hex("#FFFDF0"), 0.88f, bottomLipHeight: 11f, Hex("#8E4B00"), borderPx: 3.6f),
                 ButtonBlue = WriteAndImport9Slice($"{UiArtDir}/UiButtonBlue.png", 128, 128, 22f, 36,
-                    Hex("#56CBFF"), Hex("#1CA3FF"), Hex("#0D7DE5"), Hex("#141B29"), Hex("#CDF3FF"), 0.80f, bottomLipHeight: 11f, Hex("#063E80"), borderPx: 3.4f),
+                    Hex("#63D1FF"), Hex("#1CA3FF"), Hex("#0C72D8"), Hex("#0C1628"), Hex("#D9F6FF"), 0.84f, bottomLipHeight: 11f, Hex("#063A7A"), borderPx: 3.6f),
                 ButtonNavy = WriteAndImport9Slice($"{UiArtDir}/UiButtonNavy.png", 128, 128, 20f, 32,
-                    Hex("#32537A"), Hex("#274263"), Hex("#1C324E"), Hex("#0B1524"), Hex("#9AC6FF"), 0.45f, bottomLipHeight: 8f, Hex("#0C1728"), borderPx: 3.0f),
+                    Hex("#446087"), Hex("#2E4466"), Hex("#1E2E47"), Hex("#0C1422"), Hex("#A8CCFF"), 0.48f, bottomLipHeight: 9f, Hex("#0B1320"), borderPx: 3.2f),
+                ButtonBronze = WriteAndImport9Slice($"{UiArtDir}/UiButtonBronze.png", 128, 128, 22f, 34,
+                    Hex("#D89D59"), Hex("#B07639"), Hex("#835121"), Hex("#17100A"), Hex("#FFF0C9"), 0.65f, bottomLipHeight: 10f, Hex("#4C2B0E"), borderPx: 3.4f),
                 ButtonRed = WriteAndImport9Slice($"{UiArtDir}/UiButtonRed.png", 128, 128, 22f, 36,
                     Hex("#FF7B73"), Hex("#E8453C"), Hex("#C72C24"), Hex("#141B29"), Hex("#FFD4D1"), 0.72f, bottomLipHeight: 10f, Hex("#7A1914"), borderPx: 3.2f),
+                BadgeCrimson = WriteAndImport9Slice($"{UiArtDir}/UiBadgeCrimson.png", 96, 64, 18f, 20,
+                    Hex("#FF665E"), Hex("#DC2B24"), Hex("#9C1410"), Hex("#180A0A"), Hex("#FFD4D1"), 0.60f, bottomLipHeight: 3f, Hex("#6B0C09"), borderPx: 2.8f),
+                SpeechBubble = WriteAndImportSpeechBubble($"{UiArtDir}/UiSpeechBubble.png"),
                 CardFrame = WriteAndImport9Slice($"{UiArtDir}/UiCardFrame.png", 128, 128, 18f, 28,
-                    Hex("#FFFDF5"), Hex("#F6ECD2"), Hex("#EBD9B4"), Hex("#162033"), Color.white, 0.90f, bottomLipHeight: 9f, Hex("#B79F71"), borderPx: 3.2f),
-                BarFill = WriteAndImport9Slice($"{UiArtDir}/UiBarFill.png", 64, 64, 14f, 18,
-                    Color.white, new Color(0.92f, 0.92f, 0.92f, 1f), new Color(0.74f, 0.74f, 0.74f, 1f), new Color(0f, 0f, 0f, 0.22f), Color.white, 0.55f, bottomLipHeight: 0f, Color.white, borderPx: 2.0f),
+                    Hex("#FFFDF5"), Hex("#F6ECD2"), Hex("#E7D0A3"), Hex("#161B26"), Color.white, 0.90f, bottomLipHeight: 9f, Hex("#A88D56"), borderPx: 3.4f),
+                BarFill = WriteAndImport9Slice($"{UiArtDir}/UiBarFill.png", 64, 64, 12f, 16,
+                    Color.white, new Color(0.93f, 0.93f, 0.93f, 1f), new Color(0.72f, 0.72f, 0.72f, 1f), new Color(0f, 0f, 0f, 0.28f), Color.white, 0.60f, bottomLipHeight: 0f, Color.white, borderPx: 2.0f),
                 ElixirOrb = WriteAndImportElixirOrb($"{UiArtDir}/UiElixirOrb.png"),
-                ArenaDiorama = WriteAndImportArenaDiorama($"{UiArtDir}/UiArenaDiorama.png"),
-                IconShield = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconCrest.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconShield.png", 0)),
-                IconSwords = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconSwords.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconSwords.png", 1)),
+                ArenaDiorama = LoadMenuIconOrFallback($"{UiArtDir}/UiArenaDiorama.png", null) ?? WriteAndImportArenaDiorama($"{UiArtDir}/UiArenaDiorama.png"),
+                IconShield = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconCrest.png", null) ?? WriteAndImportVectorIcon($"{UiArtDir}/UiIconShield.png", 0),
+                IconSwords = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconSwords.png", null) ?? WriteAndImportVectorIcon($"{UiArtDir}/UiIconSwords.png", 1),
                 IconArDuel = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconArDuel.png", null),
-                IconCards = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconCards.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconCards.png", 2)),
-                IconDoc = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconBattleMat.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconDoc.png", 3)),
-                IconTutorial = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconTutorial.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconTutorial.png", 4)),
-                IconGear = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconSettings.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconGear.png", 5)),
-                IconParty = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconMultiplayer.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconParty.png", 6)),
-                IconMenu = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconSettings.png", WriteAndImportVectorIcon($"{UiArtDir}/UiIconMenu.png", 7)),
+                IconCards = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconCards.png", null) ?? WriteAndImportVectorIcon($"{UiArtDir}/UiIconCards.png", 2),
+                IconDoc = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconBattleMat.png", null) ?? WriteAndImportVectorIcon($"{UiArtDir}/UiIconDoc.png", 3),
+                IconTutorial = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconTutorial.png", null) ?? WriteAndImportVectorIcon($"{UiArtDir}/UiIconTutorial.png", 4),
+                IconGear = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconSettings.png", null) ?? WriteAndImportVectorIcon($"{UiArtDir}/UiIconGear.png", 5),
+                IconParty = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconMultiplayer.png", null) ?? WriteAndImportVectorIcon($"{UiArtDir}/UiIconParty.png", 6),
+                IconMenu = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconSettings.png", null) ?? WriteAndImportVectorIcon($"{UiArtDir}/UiIconMenu.png", 7),
                 IconTorch = WriteAndImportVectorIcon($"{UiArtDir}/UiIconTorch.png", 8),
                 CardIcons = new Sprite[12],
-                DisplayFontMat = CreateOrUpdateFontMaterial($"{UiArtDir}/ClashFontDisplay.mat", font, faceDilate: 0.22f, outlineWidth: 0.25f, underlayY: -0.60f),
-                MediumFontMat = CreateOrUpdateFontMaterial($"{UiArtDir}/ClashFontMedium.mat", font, faceDilate: 0.16f, outlineWidth: 0.21f, underlayY: -0.45f)
+                DisplayFontMat = CreateOrUpdateFontMaterial($"{UiArtDir}/ClashFontDisplay.mat", font, faceDilate: 0.24f, outlineWidth: 0.28f, underlayY: -0.68f),
+                MediumFontMat = CreateOrUpdateFontMaterial($"{UiArtDir}/ClashFontMedium.mat", font, faceDilate: 0.18f, outlineWidth: 0.23f, underlayY: -0.52f)
             };
 
             for (byte i = 0; i < 12; i++)
@@ -219,18 +238,18 @@ namespace Lanefront.App.Editor
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
             var pixels = new Color32[w * h];
 
-            Color centerGlow = new Color(0.22f, 0.58f, 0.90f, 0.36f);
-            Color edgeDark = new Color(0.02f, 0.08f, 0.18f, 0.85f);
+            Color centerGlow = new Color(0.16f, 0.36f, 0.62f, 0.14f);
+            Color edgeDark = new Color(0.03f, 0.08f, 0.17f, 0.60f);
 
             for (int y = 0; y < h; y++)
             {
-                float ny = (y / (float)(h - 1)) - 0.54f; // slightly above center like reference
+                float ny = (y / (float)(h - 1)) - 0.52f;
                 for (int x = 0; x < w; x++)
                 {
                     float nx = (x / (float)(w - 1)) - 0.5f;
-                    float dist = Mathf.Sqrt(nx * nx * 2.2f + ny * ny * 3.0f);
+                    float dist = Mathf.Sqrt(nx * nx * 2.1f + ny * ny * 2.8f);
                     float glowT = Mathf.Clamp01(1f - dist * 1.4f);
-                    float vigT = Mathf.Clamp01((dist - 0.25f) * 1.15f);
+                    float vigT = Mathf.Clamp01((dist - 0.22f) * 1.05f);
 
                     Color c = Color.Lerp(new Color(centerGlow.r, centerGlow.g, centerGlow.b, 0f), centerGlow, glowT);
                     c = Color.Lerp(c, edgeDark, vigT);
@@ -243,6 +262,200 @@ namespace Lanefront.App.Editor
             SavePng(assetPath, tex);
             Object.DestroyImmediate(tex);
             return ConfigureSpriteImport(assetPath, Vector4.zero);
+        }
+
+        static Sprite WriteAndImportIronPlaque(string assetPath)
+        {
+            const int w = 128;
+            const int h = 96;
+            const int border = 30;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var pixels = new Color32[w * h];
+            float cx = (w - 1) * 0.5f;
+            float cy = (h - 1) * 0.5f;
+            float halfW = w * 0.5f - 1.5f;
+            float halfH = h * 0.5f - 1.5f;
+
+            Color ink = Hex("#0E1420");
+            Color rimGold = Hex("#C69343");
+            Color rimLight = Hex("#FFE08A");
+            Color metalTop = Hex("#4B5B73");
+            Color metalMid = Hex("#313E52");
+            Color metalBot = Hex("#1F2938");
+            Color rivetCol = Hex("#E8BA5D");
+
+            for (int y = 0; y < h; y++)
+            {
+                float v = y / (float)(h - 1);
+                for (int x = 0; x < w; x++)
+                {
+                    float px = x - cx;
+                    float py = y - cy;
+                    float dOuter = SdRoundedBox(px, py, halfW, halfH, 16f);
+                    float alpha = Mathf.Clamp01(0.8f - dOuter);
+                    if (alpha <= 0.001f)
+                    {
+                        pixels[y * w + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    float dTrim = SdRoundedBox(px, py, halfW - 3.5f, halfH - 3.5f, 13f);
+                    float dInner = SdRoundedBox(px, py, halfW - 8.5f, halfH - 8.5f, 9f);
+                    Color body = v > 0.5f ? Color.Lerp(metalMid, metalTop, (v - 0.5f) * 2f) : Color.Lerp(metalBot, metalMid, v * 2f);
+                    if (v > 0.80f)
+                    {
+                        body = Color.Lerp(body, Hex("#8BA7D0"), ((v - 0.80f) / 0.20f) * 0.30f);
+                    }
+
+                    Color c = ink;
+                    if (dTrim < 0f)
+                    {
+                        c = Color.Lerp(rimGold, rimLight, Mathf.Clamp01((v - 0.35f) * 1.3f));
+                    }
+                    if (dInner < 0f)
+                    {
+                        float innerEdge = Mathf.Clamp01(-dInner / 2.2f);
+                        c = Color.Lerp(Hex("#18202E"), body, innerEdge);
+                    }
+
+                    // Four corner brass rivets
+                    float ax = Mathf.Abs(px) - (halfW - 14f);
+                    float ay = Mathf.Abs(py) - (halfH - 14f);
+                    float rDist = new Vector2(ax, ay).magnitude;
+                    if (rDist < 4.5f)
+                    {
+                        c = rDist < 3.0f ? rivetCol : ink;
+                    }
+
+                    c.a = alpha;
+                    pixels[y * w + x] = c;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            SavePng(assetPath, tex);
+            Object.DestroyImmediate(tex);
+            return ConfigureSpriteImport(assetPath, new Vector4(border, border, border, border));
+        }
+
+        static Sprite WriteAndImportWoodFrame(string assetPath)
+        {
+            const int w = 128;
+            const int h = 128;
+            const int border = 32;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var pixels = new Color32[w * h];
+            float cx = (w - 1) * 0.5f;
+            float cy = (h - 1) * 0.5f;
+            float halfW = w * 0.5f - 1.5f;
+            float halfH = h * 0.5f - 1.5f;
+
+            Color ink = Hex("#140B04");
+            Color woodTop = Hex("#9E612F");
+            Color woodMid = Hex("#75431C");
+            Color woodBot = Hex("#4B290F");
+            Color woodLip = Hex("#301807");
+            Color brass = Hex("#F5C14A");
+
+            for (int y = 0; y < h; y++)
+            {
+                float v = y / (float)(h - 1);
+                for (int x = 0; x < w; x++)
+                {
+                    float px = x - cx;
+                    float py = y - cy;
+                    float dOuter = SdRoundedBox(px, py, halfW, halfH, 20f);
+                    float alpha = Mathf.Clamp01(0.8f - dOuter);
+                    if (alpha <= 0.001f)
+                    {
+                        pixels[y * w + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    float dBody = SdRoundedBox(px, py, halfW - 3.5f, halfH - 3.5f, 17f);
+                    float dInner = SdRoundedBox(px, py, halfW - 9f, halfH - 9f, 12f);
+
+                    float grain = Mathf.Sin(y * 0.45f + Mathf.Sin(x * 0.09f) * 1.8f) * 0.06f;
+                    Color wood = v > 0.5f ? Color.Lerp(woodMid, woodTop, (v - 0.5f) * 2f) : Color.Lerp(woodBot, woodMid, v * 2f);
+                    wood = new Color(Mathf.Clamp01(wood.r + grain), Mathf.Clamp01(wood.g + grain * 0.7f), Mathf.Clamp01(wood.b + grain * 0.4f), 1f);
+
+                    if (y < 12f)
+                    {
+                        wood = Color.Lerp(woodLip, wood, Mathf.Clamp01((y - 3f) / 9f));
+                    }
+                    if (v > 0.86f)
+                    {
+                        wood = Color.Lerp(wood, Hex("#F0B878"), ((v - 0.86f) / 0.14f) * 0.42f);
+                    }
+
+                    Color c = ink;
+                    if (dBody < 0f)
+                    {
+                        c = wood;
+                        // Subtle brass trim strip along outer corner bevel
+                        if (dInner > 0f && Mathf.Abs(px) > halfW - 26f && Mathf.Abs(py) > halfH - 26f)
+                        {
+                            c = brass;
+                        }
+                    }
+
+                    c.a = alpha;
+                    pixels[y * w + x] = c;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            SavePng(assetPath, tex);
+            Object.DestroyImmediate(tex);
+            return ConfigureSpriteImport(assetPath, new Vector4(border, border, border, border));
+        }
+
+        static Sprite WriteAndImportSpeechBubble(string assetPath)
+        {
+            const int w = 128;
+            const int h = 96;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            var pixels = new Color32[w * h];
+            float cx = (w - 1) * 0.5f;
+            float cy = (h - 1) * 0.5f + 7f;
+
+            Color ink = Hex("#161B26");
+            Color creamTop = Hex("#FFFDF8");
+            Color creamBot = Hex("#EFE4C8");
+
+            for (int y = 0; y < h; y++)
+            {
+                float v = y / (float)(h - 1);
+                for (int x = 0; x < w; x++)
+                {
+                    float px = x - cx;
+                    float py = y - cy;
+                    float box = SdRoundedBox(px, py, 56f, 34f, 18f);
+                    // Small bottom-center/left pointer tail
+                    float tail = SdSegment(px, py, -6f, -30f, -14f, -45f) - 5.5f;
+                    float d = Mathf.Min(box, tail);
+                    float alpha = Mathf.Clamp01(0.8f - d);
+                    if (alpha <= 0.001f)
+                    {
+                        pixels[y * w + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
+                    float innerMask = Mathf.Clamp01(0.6f - (d + 3.4f));
+                    Color body = Color.Lerp(creamBot, creamTop, v);
+                    Color c = Color.Lerp(ink, body, innerMask);
+                    c.a = alpha;
+                    pixels[y * w + x] = c;
+                }
+            }
+
+            tex.SetPixels32(pixels);
+            tex.Apply();
+            SavePng(assetPath, tex);
+            Object.DestroyImmediate(tex);
+            return ConfigureSpriteImport(assetPath, new Vector4(24f, 28f, 24f, 22f));
         }
 
         static Sprite WriteAndImport9Slice(
@@ -460,19 +673,26 @@ namespace Lanefront.App.Editor
             const int size = 128;
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             var pixels = new Color32[size * size];
-            float cxy = (size - 1) * 0.5f;
-            float r = size * 0.44f;
+            float cx = (size - 1) * 0.5f;
+            float cy = (size - 1) * 0.5f - 8f;
 
-            Color cTop = Hex("#F093FF");
-            Color cMid = Hex("#B66CFF");
-            Color cBot = Hex("#6D17B8");
-            Color outline = Hex("#1B092E");
+            Color cTop = Hex("#FF9DFC");
+            Color cMid = Hex("#DC28E8");
+            Color cBot = Hex("#7B0FA6");
+            Color outline = Hex("#1B0726");
 
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
                 {
-                    float d = Vector2.Distance(new Vector2(x, y), new Vector2(cxy, cxy)) - r;
+                    float px = x - cx;
+                    float py = y - cy;
+
+                    // Faceted teardrop gem: lower bulb merged seamlessly with pointed top tip
+                    float bulb = new Vector2(px, py + 4f).magnitude - 38f;
+                    float tipWedge = Mathf.Max(py - 50f, Mathf.Abs(px) * 0.88f + py * 0.52f - 28f) - 2.5f;
+                    float d = Mathf.Min(bulb, tipWedge);
+
                     float alpha = Mathf.Clamp01(0.8f - d);
                     if (alpha <= 0.001f)
                     {
@@ -480,14 +700,19 @@ namespace Lanefront.App.Editor
                         continue;
                     }
 
-                    float inner = Mathf.Clamp01(0.6f - (d + 4f));
-                    float v = y / (float)(size - 1);
+                    float inner = Mathf.Clamp01(0.6f - (d + 4.2f));
+                    float v = Mathf.Clamp01((y - 16f) / 96f);
                     Color body = v > 0.5f ? Color.Lerp(cMid, cTop, (v - 0.5f) * 2f) : Color.Lerp(cBot, cMid, v * 2f);
 
-                    float glintDist = Vector2.Distance(new Vector2(x, y), new Vector2(cxy - 16f, cxy + 20f));
-                    if (glintDist < 10f)
+                    // Sharp crystal facet on upper-left cheek
+                    if (px < -3f && py > -6f && px + py * 0.45f > -30f)
                     {
-                        body = Color.Lerp(body, Color.white, Mathf.Clamp01(1f - glintDist / 10f) * 0.48f);
+                        body = Color.Lerp(body, Color.white, 0.38f);
+                    }
+                    float glint = Vector2.Distance(new Vector2(px, py), new Vector2(-14f, 12f));
+                    if (glint < 9f)
+                    {
+                        body = Color.Lerp(body, Color.white, Mathf.Clamp01(1f - glint / 9f) * 0.65f);
                     }
 
                     Color final = Color.Lerp(outline, body, inner);

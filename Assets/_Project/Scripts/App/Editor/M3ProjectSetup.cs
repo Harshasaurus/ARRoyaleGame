@@ -445,12 +445,12 @@ namespace Lanefront.App.Editor
             Transform pauseBox = pauseOverlay != null ? pauseOverlay.Find("PauseBox") : null;
 
             Button reanchorBtn = M2ProjectSetup.CreateClashButton(
-                "ReanchorButton", topBar, "MAT", skin.ButtonNavy, Color.white, 20f, font);
-            M2ProjectSetup.SetAnchorPosSize(reanchorBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(-216f, 0f), new Vector2(78f, 66f));
+                "ReanchorButton", topBar, "MAT", skin.ButtonBronze ?? skin.ButtonNavy, Color.white, 20f, font);
+            M2ProjectSetup.SetAnchorPosSize(reanchorBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(-216f, 0f), new Vector2(76f, 72f));
 
             Button torchBtn = M2ProjectSetup.CreateClashButton(
-                "FlashlightButton", topBar, "TORCH", skin.ButtonNavy, Color.white, 17f, font);
-            M2ProjectSetup.SetAnchorPosSize(torchBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(-310f, 0f), new Vector2(96f, 66f));
+                "FlashlightButton", topBar, "TORCH", skin.ButtonBronze ?? skin.ButtonNavy, Color.white, 17f, font);
+            M2ProjectSetup.SetAnchorPosSize(torchBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(-310f, 0f), new Vector2(96f, 72f));
             Image torchBg = torchBtn.GetComponent<Image>();
             TMP_Text torchLbl = torchBtn.GetComponentInChildren<TMP_Text>();
 
