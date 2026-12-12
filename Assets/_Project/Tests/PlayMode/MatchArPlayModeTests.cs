@@ -207,6 +207,63 @@ namespace Lanefront.Tests.PlayMode
             Assert.Less(installer.Mapper.RenderScale, initialScale, "Pinch in in AR must scale arena smaller.");
         }
 
+        [UnityTest]
+        public IEnumerator MatchAr_AreaSelectionPreview_SelectsMovesAndPlacesArenaAtSelectedArea()
+        {
+            MatchInstaller installer = null;
+            SharedOriginAnchor origin = null;
+            yield return LoadMatchArCoroutine((inst, orig) =>
+            {
+                installer = inst;
+                origin = orig;
+            });
+
+            Assert.IsNotNull(installer.ArPlacementPreview, "AR mode must build the real-world ArPlacementPreviewView.");
+            Assert.IsFalse(installer.ArPlacementPreview.gameObject.activeSelf, "Preview stays hidden until a surface area is selected.");
+
+            Pose areaA = new Pose(new Vector3(0.15f, 0.70f, 0.80f), Quaternion.Euler(0f, 20f, 0f));
+            origin.SetSelectedAreaForTest(areaA, pinned: true);
+            yield return null;
+
+            Assert.IsTrue(origin.HasSelectedArea);
+            Assert.IsTrue(origin.IsSelectedAreaPinned);
+            Assert.IsTrue(installer.ArPlacementPreview.gameObject.activeSelf, "Selected area footprint preview must become visible.");
+            Assert.Less(Vector3.Distance(installer.ArPlacementPreview.transform.position, areaA.position), 0.005f);
+            Assert.IsTrue(installer.HudView.IsPlaceTableVisible, "Confirm button must appear once area is selected.");
+            Assert.IsFalse(installer.BoardView.gameObject.activeInHierarchy, "Full arena stays hidden until player confirms placement.");
+
+            // Moving selection to a second spot updates preview pose cleanly
+            Pose areaB = new Pose(new Vector3(-0.30f, 0.72f, 1.05f), Quaternion.Euler(0f, -15f, 0f));
+            origin.SetSelectedAreaForTest(areaB, pinned: true);
+            yield return null;
+            Assert.Less(Vector3.Distance(installer.ArPlacementPreview.transform.position, areaB.position), 0.005f);
+
+            // Confirming placement locks arena on areaB and hides the preview footprint
+            Assert.IsTrue(origin.TryConfirmSelectedArea());
+            yield return null;
+            yield return null;
+
+            Assert.AreEqual(OriginState.Locked, origin.State);
+            Assert.IsTrue(installer.BoardView.gameObject.activeInHierarchy, "Arena must spawn on the selected area once confirmed.");
+            Assert.IsFalse(installer.ArPlacementPreview.gameObject.activeSelf, "Preview footprint must hide once arena is placed.");
+            Assert.Less(Vector3.Distance(installer.Mapper.BattlefieldRoot.position, areaB.position), 0.01f);
+        }
+
+        [UnityTest]
+        public IEnumerator MatchAr_LevelOptimization_CombinesStaticMeshesIntoLowDrawCallBatches()
+        {
+            MatchInstaller installer = null;
+            SharedOriginAnchor origin = null;
+            yield return LoadMatchArCoroutine((inst, orig) =>
+            {
+                installer = inst;
+                origin = orig;
+            });
+
+            MeshRenderer[] boardRenderers = installer.BoardView.GetComponentsInChildren<MeshRenderer>(true);
+            Assert.LessOrEqual(boardRenderers.Length, 24, $"Combined arena board should keep Renderer count <= 24 for mobile performance, got {boardRenderers.Length}.");
+        }
+
         static IEnumerator LoadMatchArCoroutine(Action<MatchInstaller, SharedOriginAnchor> onReady)
         {
             AsyncOperation op = SceneManager.LoadSceneAsync(AppScenes.MatchAr);

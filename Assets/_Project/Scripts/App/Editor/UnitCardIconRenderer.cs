@@ -123,30 +123,30 @@ namespace Lanefront.App.Editor
             switch (defId)
             {
                 case 2: // Swarm
-                    focus = new Vector3(0f, 0.28f, 0f);
-                    camOffset = new Vector3(0f, 0.24f, 1.56f);
-                    fov = 28f;
+                    focus = new Vector3(0f, 0.42f, 0f);
+                    camOffset = new Vector3(0f, 0.42f, 2.25f);
+                    fov = 30f;
                     break;
                 case 3: // Bulwark
                 case 7: // Warlord
-                    focus = new Vector3(0f, 0.56f, 0f);
-                    camOffset = new Vector3(0f, 0.32f, 2.75f);
-                    fov = 29f;
+                    focus = new Vector3(0f, 0.72f, 0f);
+                    camOffset = new Vector3(0f, 0.56f, 3.65f);
+                    fov = 31f;
                     break;
-                case 4: // Skyraider
-                    focus = new Vector3(0f, 0.30f, 0f);
-                    camOffset = new Vector3(0f, 0.50f, 2.38f);
+                case 4: // Skyraider (wide glider wings)
+                    focus = new Vector3(0f, 0.54f, 0f);
+                    camOffset = new Vector3(0f, 0.62f, 3.45f);
+                    fov = 31f;
+                    break;
+                case 5: // Mender (tall wizard hat)
+                    focus = new Vector3(0f, 0.68f, 0f);
+                    camOffset = new Vector3(0f, 0.48f, 3.10f);
+                    fov = 31f;
+                    break;
+                case 6: // Mortar catapult
+                    focus = new Vector3(0f, 0.36f, 0f);
+                    camOffset = new Vector3(0f, 0.72f, 2.35f);
                     fov = 30f;
-                    break;
-                case 5: // Mender
-                    focus = new Vector3(0f, 0.50f, 0f);
-                    camOffset = new Vector3(0f, 0.30f, 2.32f);
-                    fov = 29f;
-                    break;
-                case 6: // Mortar
-                    focus = new Vector3(0f, 0.34f, 0f);
-                    camOffset = new Vector3(0f, 0.42f, 2.12f);
-                    fov = 29f;
                     break;
                 case 8: // Fireball Spell
                 case 9: // Frost Spell
@@ -155,15 +155,15 @@ namespace Lanefront.App.Editor
                     camOffset = new Vector3(0f, 0.25f, 1.85f);
                     fov = 30f;
                     break;
-                case 11: // Lancer (Unit 8)
-                    focus = new Vector3(0f, 0.50f, 0f);
-                    camOffset = new Vector3(0f, 0.32f, 2.38f);
-                    fov = 29f;
+                case 11: // Lancer (Unit 8 - tall plume & lance)
+                    focus = new Vector3(0f, 0.72f, 0f);
+                    camOffset = new Vector3(0f, 0.55f, 3.45f);
+                    fov = 31f;
                     break;
                 default: // Footman, Archer
-                    focus = new Vector3(0f, 0.46f, 0f);
-                    camOffset = new Vector3(0f, 0.30f, 2.26f);
-                    fov = 29f;
+                    focus = new Vector3(0f, 0.62f, 0f);
+                    camOffset = new Vector3(0f, 0.48f, 2.95f);
+                    fov = 31f;
                     break;
             }
         }

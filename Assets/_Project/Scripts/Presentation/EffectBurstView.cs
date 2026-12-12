@@ -13,10 +13,28 @@ namespace Lanefront.Presentation
         VictoryFirework = 6,
     }
 
-    /// <summary>Pooled zero-allocation geometric VFX burst supporting rings, hit sparks, blasts, and confetti.</summary>
+    /// <summary>Pooled zero-allocation VFX burst wrapping mobile-optimized CFXR particle prefabs (with geometric fallback).</summary>
     public sealed class EffectBurstView : MonoBehaviour
     {
         const int ShardCount = 4;
+        public static bool VisualsEnabled = false;
+
+        static readonly string[] VfxResourcePaths =
+        {
+            "Vfx/Vfx_SpawnRing",
+            "Vfx/Vfx_HitSpark",
+            "Vfx/Vfx_SplashBlast",
+            "Vfx/Vfx_HealBloom",
+            "Vfx/Vfx_DeathPoof",
+            "Vfx/Vfx_BaseImpact",
+            "Vfx/Vfx_VictoryFirework",
+        };
+
+        static readonly GameObject[] CachedPrefabs = new GameObject[7];
+        static readonly bool[] PrefabLookupDone = new bool[7];
+
+        ParticleSystem[] _particleSystems;
+        bool _usesCfxr;
 
         readonly Transform[] _shards = new Transform[ShardCount];
         readonly Renderer[] _shardRenderers = new Renderer[ShardCount];
@@ -32,21 +50,79 @@ namespace Lanefront.Presentation
         float _elapsed;
         bool _active;
 
+        public EffectBurstKind Kind => _kind;
         public bool IsFinished => !_active;
 
-        /// <summary>Builds a reusable pooled VFX burst instance.</summary>
-        public static EffectBurstView CreatePoolTemplate(Transform parent)
+        /// <summary>Builds a reusable pooled VFX burst instance for a specific burst archetype.</summary>
+        public static EffectBurstView CreatePoolTemplate(Transform parent, EffectBurstKind kind = EffectBurstKind.HitSpark)
         {
-            var root = new GameObject("PooledEffectBurst");
+            var root = new GameObject($"PooledEffectBurst_{kind}");
             root.transform.SetParent(parent, false);
             var view = root.AddComponent<EffectBurstView>();
-            view.BuildGeometry();
+            view._kind = kind;
+
+            GameObject prefab = LoadPrefab(kind);
+            if (prefab != null)
+            {
+                view.BuildFromCfxrPrefab(prefab, kind);
+            }
+            else
+            {
+                view.BuildFallbackGeometry();
+            }
+
             root.SetActive(false);
             return view;
         }
 
-        void BuildGeometry()
+        static GameObject LoadPrefab(EffectBurstKind kind)
         {
+            int idx = (int)kind;
+            if (idx < 0 || idx >= CachedPrefabs.Length)
+            {
+                return null;
+            }
+
+            if (!PrefabLookupDone[idx])
+            {
+                PrefabLookupDone[idx] = true;
+                CachedPrefabs[idx] = Resources.Load<GameObject>(VfxResourcePaths[idx]);
+            }
+
+            return CachedPrefabs[idx];
+        }
+
+        void BuildFromCfxrPrefab(GameObject prefab, EffectBurstKind kind)
+        {
+            _usesCfxr = true;
+            GameObject instance = Instantiate(prefab, transform, false);
+            instance.name = "CFXR_Instance";
+            instance.transform.localPosition = Vector3.zero;
+            instance.transform.localRotation = Quaternion.identity;
+            instance.transform.localScale = Vector3.one;
+
+            // Ensure dynamic point lights remain disabled for mobile ARCore performance
+            Light[] lights = instance.GetComponentsInChildren<Light>(true);
+            for (int i = 0; i < lights.Length; i++)
+            {
+                lights[i].enabled = false;
+            }
+
+            float speedMult = kind == EffectBurstKind.VictoryFirework ? 1.15f : 1.55f;
+            _particleSystems = instance.GetComponentsInChildren<ParticleSystem>(true);
+            for (int i = 0; i < _particleSystems.Length; i++)
+            {
+                ParticleSystem.MainModule main = _particleSystems[i].main;
+                main.playOnAwake = false;
+                main.stopAction = ParticleSystemStopAction.None;
+                main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+                main.simulationSpeed = Mathf.Max(main.simulationSpeed, speedMult);
+            }
+        }
+
+        void BuildFallbackGeometry()
+        {
+            _usesCfxr = false;
             _block = new MaterialPropertyBlock();
             Material transparent = MiniVisualMaterials.GetSharedTransparent();
 
@@ -62,7 +138,7 @@ namespace Lanefront.Presentation
 
             for (int i = 0; i < ShardCount; i++)
             {
-                GameObject shard = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                GameObject shard = GameObject.CreatePrimitive(PrimitiveType.Sphere);
                 shard.name = $"Shard_{i}";
                 DestroyCollider(shard);
                 shard.transform.SetParent(transform, false);
@@ -74,7 +150,7 @@ namespace Lanefront.Presentation
             }
         }
 
-        /// <summary>Triggers a pooled burst in world space without allocating memory.</summary>
+        /// <summary>Triggers this pooled burst in world space without allocating memory.</summary>
         public void Trigger(EffectBurstKind kind, Vector3 worldPos, Color color, float renderScale, float radiusSim = 1.0f)
         {
             _kind = kind;
@@ -86,24 +162,78 @@ namespace Lanefront.Presentation
 
             _duration = kind switch
             {
-                EffectBurstKind.SplashBlast => 0.34f,
+                EffectBurstKind.SplashBlast => 0.42f,
                 EffectBurstKind.VictoryFirework => 0.72f,
-                EffectBurstKind.BaseImpact => 0.36f,
-                EffectBurstKind.SpawnRing => 0.28f,
-                EffectBurstKind.HealBloom => 0.32f,
-                EffectBurstKind.DeathPoof => 0.26f,
-                _ => 0.16f,
+                EffectBurstKind.BaseImpact => 0.44f,
+                EffectBurstKind.SpawnRing => 0.36f,
+                EffectBurstKind.HealBloom => 0.40f,
+                EffectBurstKind.DeathPoof => 0.36f,
+                _ => 0.28f,
             };
 
             transform.position = worldPos;
             transform.rotation = Quaternion.identity;
-            transform.localScale = Vector3.one;
 
-            StepVisual(0f);
-            gameObject.SetActive(true);
+            if (!VisualsEnabled)
+            {
+                gameObject.SetActive(false);
+                return;
+            }
+
+            if (_usesCfxr)
+            {
+                float cfxrSize = kind switch
+                {
+                    EffectBurstKind.SplashBlast => 0.13f * _radiusSim,
+                    EffectBurstKind.BaseImpact => 0.16f * _radiusSim,
+                    EffectBurstKind.VictoryFirework => 0.36f,
+                    EffectBurstKind.SpawnRing => 0.18f * _radiusSim,
+                    EffectBurstKind.HealBloom => 0.19f,
+                    EffectBurstKind.DeathPoof => 0.18f,
+                    _ => 0.14f,
+                };
+                float s = _worldScale * cfxrSize;
+                transform.localScale = new Vector3(s, s, s);
+                gameObject.SetActive(true);
+                ReplayCfxrParticles();
+            }
+            else
+            {
+                transform.localScale = Vector3.one;
+                StepVisual(0f);
+                gameObject.SetActive(true);
+            }
         }
 
-        /// <summary>Advances expansion, shard trajectory, and alpha fade.</summary>
+        /// <summary>Immediately stops particle emission cleanly when returning early to pool.</summary>
+        public void StopAndClear()
+        {
+            _active = false;
+            if (_usesCfxr && _particleSystems != null)
+            {
+                for (int i = 0; i < _particleSystems.Length; i++)
+                {
+                    _particleSystems[i].Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+            }
+        }
+
+        void ReplayCfxrParticles()
+        {
+            if (_particleSystems == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _particleSystems.Length; i++)
+            {
+                ParticleSystem ps = _particleSystems[i];
+                ps.Clear(false);
+                ps.Play(false);
+            }
+        }
+
+        /// <summary>Advances burst lifetime (and primitive animation if using fallback) with zero allocations.</summary>
         public void StepVisual(float deltaTime)
         {
             if (!_active)
@@ -113,6 +243,21 @@ namespace Lanefront.Presentation
 
             _elapsed += deltaTime;
             float t = Mathf.Clamp01(_elapsed / _duration);
+
+            if (VisualsEnabled && !_usesCfxr)
+            {
+                StepFallbackGeometry(t);
+            }
+
+            if (t >= 1f && deltaTime > 0f)
+            {
+                StopAndClear();
+                gameObject.SetActive(false);
+            }
+        }
+
+        void StepFallbackGeometry(float t)
+        {
             float easeOut = 1f - (1f - t) * (1f - t);
             float alphaFade = (1f - t) * (1f - t);
 
@@ -182,12 +327,6 @@ namespace Lanefront.Presentation
             }
 
             MiniVisualMaterials.SetRendererColor(_coreRenderer, _block, c);
-
-            if (t >= 1f && deltaTime > 0f)
-            {
-                _active = false;
-                gameObject.SetActive(false);
-            }
         }
 
         void UpdateShards(float t, float spreadSim, float heightSim, float shardSize, Color color)

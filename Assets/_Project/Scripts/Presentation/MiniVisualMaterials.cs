@@ -10,8 +10,24 @@ namespace Lanefront.Presentation
 
         static Material _sharedOpaqueLit;
         static Material _sharedGrassLit;
+        static Material _sharedArenaHexLit;
         static Material _sharedUnlit;
         static Material _sharedTransparent;
+        static readonly Material[] TroopTeamMaterials = new Material[18];
+        static readonly System.Collections.Generic.Dictionary<Color32, Material> SolidLitVariants = new System.Collections.Generic.Dictionary<Color32, Material>(16);
+
+        static readonly string[] TroopTextureKeys =
+        {
+            "knight",    // 0 Footman
+            "ranger",    // 1 Archer
+            "skeleton",  // 2 Swarm
+            "skeleton",  // 3 Bulwark
+            "rogue",     // 4 Skyraider
+            "mage",      // 5 Mender
+            "hexagons",  // 6 Mortar
+            "barbarian", // 7 Warlord
+            "knight",    // 8 Lancer
+        };
 
         public static readonly Color TeamAColor = new Color(0.180f, 0.490f, 1.000f, 1f); // #2E7DFF
         public static readonly Color TeamBColor = new Color(0.910f, 0.271f, 0.235f, 1f); // #E8453C
@@ -78,6 +94,41 @@ namespace Lanefront.Presentation
             return _sharedGrassLit;
         }
 
+        /// <summary>Returns shared GPU-instanced URP Lit material textured with KayKit hexagons_medieval palette for all level geometry.</summary>
+        public static Material GetSharedArenaHexLit()
+        {
+            if (_sharedArenaHexLit != null)
+            {
+                return _sharedArenaHexLit;
+            }
+
+            Material baseLit = GetSharedOpaqueLit();
+            _sharedArenaHexLit = new Material(baseLit)
+            {
+                name = "Shared_ArenaHex_Lit",
+                enableInstancing = true
+            };
+            _sharedArenaHexLit.SetFloat("_Smoothness", 0.16f);
+            _sharedArenaHexLit.SetColor(BaseColorId, Color.white);
+            _sharedArenaHexLit.SetColor(ColorId, Color.white);
+
+            Texture2D tex = Resources.Load<Texture2D>("Arena/hexagons_medieval");
+            if (tex == null)
+            {
+                tex = Resources.Load<Texture2D>("TroopTextures/hexagons_medieval");
+            }
+            if (tex != null)
+            {
+                _sharedArenaHexLit.mainTexture = tex;
+                if (_sharedArenaHexLit.HasProperty("_BaseMap"))
+                {
+                    _sharedArenaHexLit.SetTexture("_BaseMap", tex);
+                }
+            }
+
+            return _sharedArenaHexLit;
+        }
+
         /// <summary>Returns shared URP Unlit material suitable for crisp UI quads and health bars.</summary>
         public static Material GetSharedUnlit()
         {
@@ -126,6 +177,67 @@ namespace Lanefront.Presentation
             _sharedTransparent.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             _sharedTransparent.renderQueue = 3000;
             return _sharedTransparent;
+        }
+
+        /// <summary>Returns shared URP Lit textured material for KayKit troop archetype (0..8) and team owner (0=Blue, 1=Red).</summary>
+        public static Material GetTroopTeamMaterial(byte defId, byte owner)
+        {
+            int d = Mathf.Clamp(defId, 0, 8);
+            int team = owner == 1 ? 1 : 0;
+            int cacheIdx = d * 2 + team;
+            if (TroopTeamMaterials[cacheIdx] != null)
+            {
+                return TroopTeamMaterials[cacheIdx];
+            }
+
+            string key = TroopTextureKeys[d];
+            string resPath = d == 6
+                ? "TroopTextures/hexagons_medieval"
+                : $"TroopTextures/{key}_{(team == 0 ? "blue" : "red")}";
+
+            Material baseLit = GetSharedOpaqueLit();
+            var mat = new Material(baseLit)
+            {
+                name = $"TroopMat_{d}_{(team == 0 ? "Blue" : "Red")}",
+                enableInstancing = true
+            };
+            mat.SetFloat("_Smoothness", 0.22f);
+            mat.SetColor(BaseColorId, Color.white);
+            mat.SetColor(ColorId, Color.white);
+
+            Texture2D tex = Resources.Load<Texture2D>(resPath);
+            if (tex != null)
+            {
+                mat.mainTexture = tex;
+                if (mat.HasProperty("_BaseMap"))
+                {
+                    mat.SetTexture("_BaseMap", tex);
+                }
+            }
+
+            TroopTeamMaterials[cacheIdx] = mat;
+            return mat;
+        }
+
+        /// <summary>Returns cached solid-color URP Lit material without PropertyBlock so combined meshes stay SRP-Batcher friendly.</summary>
+        public static Material GetSharedSolidLitVariant(Color color)
+        {
+            Color32 key = color;
+            if (SolidLitVariants.TryGetValue(key, out Material cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Material mat = new Material(GetSharedOpaqueLit())
+            {
+                name = $"Shared_SolidLit_{key.r:X2}{key.g:X2}{key.b:X2}",
+                enableInstancing = true
+            };
+            mat.color = color;
+            mat.SetColor(BaseColorId, color);
+            mat.SetColor(ColorId, color);
+            SolidLitVariants[key] = mat;
+            return mat;
         }
 
         /// <summary>Applies color via PropertyBlock without allocating a new material instance.</summary>

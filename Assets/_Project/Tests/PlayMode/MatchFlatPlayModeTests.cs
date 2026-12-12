@@ -420,6 +420,77 @@ namespace Lanefront.Tests.PlayMode
             Assert.IsTrue(LastMatchReplayStore.HasSavedReplay(), "Match end must automatically save last match replay.");
         }
 
+        [UnityTest]
+        public IEnumerator MatchFlat_DestroyedSideTower_TroopsRotateTowardEnemyKingTower()
+        {
+            MatchInstaller installer = null;
+            yield return LoadMatchFlatCoroutine(result => installer = result);
+
+            StepSeconds(installer, 5.5f);
+            var localLink = (LocalMatchLink)installer.MatchLink;
+            SimWorld world = localLink.Runner.World;
+
+            // Spawn OwnerA Footman close to OwnerB Left Side Tower on Lane 0 (s=13.0)
+            Assert.IsTrue(world.Rules.TryGetUnit(0, out UnitStats footmanStats));
+            int slot = world.Units.Spawn(SimConstants.OwnerA, 0, in footmanStats, 13.0f, out ushort unitId);
+            Assert.GreaterOrEqual(slot, 0);
+            world.Units.State[slot] = UnitState.Moving;
+            world.Units.DeployRemaining[slot] = 0f;
+
+            // Isolate Footman vs towers by clearing AI-spawned opponent units during this unit-targeting check.
+            for (int i = 0; i < 12; i++)
+            {
+                ClearEnemyUnits(world);
+                installer.StepVisualFrame(0.05f);
+            }
+
+            UnitView view = installer.ViewManager.TryGetActiveView(unitId);
+            Assert.IsNotNull(view);
+            Transform pivot = view.transform.Find("VisualPivot");
+            Assert.IsNotNull(pivot);
+
+            float initialYaw = pivot.localEulerAngles.y;
+            if (initialYaw > 180f) initialYaw -= 360f;
+            Assert.Less(Mathf.Abs(initialYaw), 20f, "Troop on Lane 0 should initially face generally toward Lane 0 Side Tower.");
+
+            // Destroy OwnerB Left Side Tower -> troop should re-orient sharply inward toward OwnerB King Tower.
+            world.SideTowers[2].Hp = 0f;
+            for (int i = 0; i < 16; i++)
+            {
+                ClearEnemyUnits(world);
+                installer.StepVisualFrame(0.05f);
+            }
+
+            float newYaw = pivot.localEulerAngles.y;
+            if (newYaw > 180f) newYaw -= 360f;
+            Assert.Greater(newYaw, initialYaw + 20f, "After Side Tower is destroyed, troop must pivot toward the active King Tower.");
+            Assert.Greater(newYaw, 30f, "After Side Tower is destroyed, troop must orient toward the active King Tower.");
+
+            // Continue stepping so Footman physically walks inward across the diagonal path to Middle King Tower (x -> 0) and attacks it.
+            float initialKingHp = world.Bases[SimConstants.OwnerB].Hp;
+            for (int i = 0; i < 45; i++)
+            {
+                ClearEnemyUnits(world);
+                installer.StepVisualFrame(0.05f);
+            }
+            Assert.Less(Mathf.Abs(view.transform.position.x), Mathf.Abs(installer.Mapper.SimToWorld(0, 13.0f).x) * 0.45f,
+                "Troop must physically travel inward toward the Middle King Tower after Side Tower collapse.");
+            Assert.Less(world.Bases[SimConstants.OwnerB].Hp, initialKingHp,
+                "Troop must reach and deal damage to the Middle King Tower after travelling to it.");
+        }
+
+        static void ClearEnemyUnits(SimWorld world)
+        {
+            for (int ui = world.Units.ActiveCount - 1; ui >= 0; ui--)
+            {
+                int otherSlot = world.Units.ActiveSlots[ui];
+                if (world.Units.Owner[otherSlot] == SimConstants.OwnerB)
+                {
+                    world.Units.Hp[otherSlot] = 0f;
+                }
+            }
+        }
+
         static IEnumerator LoadMatchFlatCoroutine(Action<MatchInstaller> onReady)
         {
             AsyncOperation op = SceneManager.LoadSceneAsync(AppScenes.MatchFlat);

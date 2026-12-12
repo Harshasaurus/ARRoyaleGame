@@ -63,6 +63,60 @@ namespace Lanefront.Presentation
             return new Vector3(0f, simHeight, s - LaneLength * 0.5f);
         }
 
+        /// <summary>Converts explicit battlefield-local (localX, s, simHeight) directly into world space (used when converging onto Middle King Tower).</summary>
+        public Vector3 SimPosToWorld(float localX, float s, float simHeight = 0f)
+        {
+            Vector3 local = new Vector3(localX, simHeight, s - LaneLength * 0.5f);
+            return BattlefieldRoot != null ? BattlefieldRoot.TransformPoint(local) : local;
+        }
+
+        /// <summary>Samples tabletop surface height in sim units at (localX, s) so ground units walk up and over the arched bridges cleanly.</summary>
+        public float SampleGroundHeight(float localX, float s)
+        {
+            float z = s - LaneLength * 0.5f;
+            float absZ = Mathf.Abs(z);
+            if (absZ >= 1.08f)
+            {
+                return 0f;
+            }
+
+            float centerLane = (LaneCount - 1) * 0.5f;
+            bool onBridgeWidth = false;
+            for (int lane = 0; lane < LaneCount; lane++)
+            {
+                float bridgeX = (lane - centerLane) * LaneSpacing;
+                if (Mathf.Abs(localX - bridgeX) <= 0.85f)
+                {
+                    onBridgeWidth = true;
+                    break;
+                }
+            }
+
+            if (!onBridgeWidth)
+            {
+                return 0f;
+            }
+
+            // Matches Arena/Buildings/building_bridge_A placed at local y=0.04, scale=(1.16, 1.00, 1.06).
+            float rawZ = absZ / 1.06f;
+            if (rawZ <= 0.40f) return 0.240f;
+            if (rawZ <= 0.50f) return Mathf.Lerp(0.2400f, 0.2384f, (rawZ - 0.40f) / 0.10f);
+            if (rawZ <= 0.60f) return Mathf.Lerp(0.2384f, 0.2253f, (rawZ - 0.50f) / 0.10f);
+            if (rawZ <= 0.70f) return Mathf.Lerp(0.2253f, 0.1937f, (rawZ - 0.60f) / 0.10f);
+            if (rawZ <= 0.80f) return Mathf.Lerp(0.1937f, 0.1501f, (rawZ - 0.70f) / 0.10f);
+            if (rawZ <= 0.90f) return Mathf.Lerp(0.1501f, 0.0925f, (rawZ - 0.80f) / 0.10f);
+            if (rawZ <= 1.00f) return Mathf.Lerp(0.0925f, 0.0244f, (rawZ - 0.90f) / 0.10f);
+            return Mathf.Lerp(0.0244f, 0f, Mathf.Clamp01((absZ - 1.06f) / 0.02f));
+        }
+
+        /// <summary>Samples ground height along a discrete lane center at longitudinal coordinate s.</summary>
+        public float SampleGroundHeightForLane(int lane, float s)
+        {
+            float centerLane = (LaneCount - 1) * 0.5f;
+            float x = lane == SimConstants.KingLaneSentinel ? 0f : (lane - centerLane) * LaneSpacing;
+            return SampleGroundHeight(x, s);
+        }
+
         /// <summary>Converts (lane, s) directly into Unity world space through BattlefieldRoot.</summary>
         public Vector3 SimToWorld(int lane, float s, float simHeight = 0f)
         {

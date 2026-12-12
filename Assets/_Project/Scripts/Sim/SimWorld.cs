@@ -184,6 +184,46 @@ namespace Lanefront.Sim
             return true;
         }
 
+        /// <summary>Computes unit 2D coordinates (worldX, worldS), angling smoothly inward to King Tower (x = 0) after the lane's side tower falls.</summary>
+        public void GetUnit2DPos(byte lane, byte owner, float posS, out float worldX, out float worldS)
+        {
+            float centerLane = (Rules.LaneCount - 1) * 0.5f;
+            float laneX = (lane - centerLane) * Rules.LaneSpacing;
+            worldX = laneX;
+            worldS = posS;
+
+            byte enemyOwner = owner == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
+            int sideIdx = GetSideTowerIndex(enemyOwner, lane);
+            if (sideIdx < 0 || SideTowers[sideIdx].Hp > 0f)
+            {
+                return;
+            }
+
+            float sideOffset = MathF.Min(SimConstants.SideTowerOffsetS, Rules.LaneLength * 0.25f);
+            float sideRadius = Rules.BaseRadius * SimConstants.SideTowerRadiusScale;
+            float kingStopOffset = Rules.BaseRadius;
+            if (owner == SimConstants.OwnerA)
+            {
+                float turnStartS = Rules.LaneLength - sideOffset - sideRadius;
+                float kingStopS = Rules.LaneLength - kingStopOffset;
+                if (posS > turnStartS && kingStopS > turnStartS + 1e-4f)
+                {
+                    float t = Math.Clamp((posS - turnStartS) / (kingStopS - turnStartS), 0f, 1f);
+                    worldX = laneX * (1f - t);
+                }
+            }
+            else
+            {
+                float turnStartS = sideOffset + sideRadius;
+                float kingStopS = kingStopOffset;
+                if (posS < turnStartS && turnStartS > kingStopS + 1e-4f)
+                {
+                    float t = Math.Clamp((turnStartS - posS) / (turnStartS - kingStopS), 0f, 1f);
+                    worldX = laneX * (1f - t);
+                }
+            }
+        }
+
         /// <summary>Computes intact tower count (up to 3) and combined remaining tower HP for tiebreaking.</summary>
         public void GetTowerStandingsScore(byte owner, out int intactTowers, out float totalHp)
         {

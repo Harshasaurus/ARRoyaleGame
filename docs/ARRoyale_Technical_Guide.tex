@@ -1,0 +1,334 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2.1cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc}
+\usepackage{listings}
+\usepackage{hyperref}
+
+\definecolor{RoyalBlue}{HTML}{1D56B8}
+\definecolor{GoldAccent}{HTML}{D69A12}
+\definecolor{NavyDark}{HTML}{0E1B33}
+\definecolor{CodeBg}{HTML}{F4F6FA}
+\definecolor{SlateText}{HTML}{334155}
+\definecolor{TealOk}{HTML}{0F766E}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=RoyalBlue,
+    urlcolor=RoyalBlue,
+    pdftitle={ARRoyale -- Architecture, Multiplayer, and AR Tracking Guide},
+    pdfauthor={ARRoyale Engineering Documentation}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\textcolor{SlateText}{\textbf{ARRoyale} --- Technical Architecture \& Engineering Reference}}
+\rhead{\small\textcolor{SlateText}{Unity 6 LTS $\cdot$ ARCore $\cdot$ NGO}}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{CodeBg},
+    frame=single,
+    rulecolor=\color{RoyalBlue!25},
+    breaklines=true,
+    columns=fullflexible
+}
+
+\setlist[itemize]{leftmargin=1.4em, itemsep=2pt}
+\setlist[enumerate]{leftmargin=1.6em, itemsep=2pt}
+\sloppy
+\emergencystretch=1.5em
+
+\begin{document}
+
+% Title Page / Header Block
+\begin{center}
+    {\LARGE\bfseries\color{NavyDark} ARRoyale (Lanefront AR)}\\[0.35em]
+    {\large\color{RoyalBlue} Complete Technical Guide: Creation Pipeline, 10-Assembly Architecture,\\Deterministic 20\,Hz Simulation, Multiplayer Protocol, and AR Image Tracking}\\[0.8em]
+    \rule{0.9\textwidth}{0.8pt}\\[0.6em]
+    {\small\color{SlateText}
+        Engine: \textbf{Unity 6 LTS (6000.3.28f1)} \quad$\vert$\quad
+        Renderer: \textbf{URP 17.3.0 (OpenGLES3)} \quad$\vert$\quad
+        AR: \textbf{AR Foundation 6.5.0 / ARCore} \quad$\vert$\quad
+        Netcode: \textbf{NGO 2.13.1}
+    }
+\end{center}
+
+\vspace{0.6em}
+\tableofcontents
+\vspace{0.8em}
+
+% =========================================================================
+\section{Overview \& Showcase}
+% =========================================================================
+
+\textbf{ARRoyale} is a two-player, real-time tabletop lane-battler for Android that renders a full 2-lane tactical arena directly onto a physical table via ARCore (or in a Flat 3D orbit camera mode for solo AI skirmishes and replay review). Rather than syncing heavy Unity physics or per-unit \texttt{NetworkObject} transforms over the network, all gameplay runs inside a pure-C\# fixed-step simulation (\texttt{Lanefront.Sim}) with pre-allocated pools and quantized binary snapshots.
+
+\IfFileExists{media/mainmenu.png}{%
+\begin{figure}[htbp]
+    \centering
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{media/mainmenu.png}\\
+        {\footnotesize\color{SlateText} Main Menu (\texttt{MainMenu.unity})}
+    \end{minipage}\hfill
+    \begin{minipage}{0.48\textwidth}
+        \centering
+        \IfFileExists{media/match_flat.png}{%
+            \includegraphics[width=\linewidth]{media/match_flat.png}%
+        }{%
+            \framebox[\linewidth]{\strut Missing \texttt{media/match\_flat.png}}%
+        }\\
+        {\footnotesize\color{SlateText} Live 3D Match (\texttt{Match\_Flat.unity})}
+    \end{minipage}
+    \caption{In-engine renders showing the Clash-inspired HUD, 2-lane arena, sculpted castle keeps, and dual Archers atop every side Watchtower.}
+\end{figure}%
+}{%
+\begin{figure}[htbp]
+    \centering
+    \framebox[0.9\textwidth]{\parbox{0.85\textwidth}{\centering\footnotesize\color{SlateText}
+        Screenshots omitted because \texttt{media/mainmenu.png} and \texttt{media/match\_flat.png} were not uploaded alongside \texttt{main.tex}.
+    }}
+    \caption{In-engine renders placeholder (upload \texttt{docs/media/} to render figures).}
+\end{figure}%
+}
+
+% =========================================================================
+\section{How It Was Created \& Technology Stack}
+% =========================================================================
+
+\subsection{Core Dependencies}
+Declared in \texttt{Packages/manifest.json} and configured by \texttt{M0ProjectSetup.cs} and \texttt{Mobile\_RPAsset.asset}:
+
+\begin{table}[htbp]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l l X@{}}
+\toprule
+\textbf{Subsystem} & \textbf{Package / Version} & \textbf{Role in Project} \\
+\midrule
+Unity Runtime & \texttt{6000.3.28f1} (Android ARM64 IL2CPP) & Core runtime targeting Android API Level 26+ \\
+Rendering & \texttt{com.unity.render-pipelines.universal} 17.3.0 & Forward mobile renderer + \texttt{ARBackgroundRendererFeature} (LDR, RenderScale 1.0, ShadowDistance 8\,m) \\
+AR Stack & \texttt{com.unity.xr.arfoundation} \& \texttt{arcore} 6.5.0 & \texttt{ARSession}, \texttt{ARTrackedImageManager}, \texttt{ARPlaneManager}, \texttt{ARAnchorManager}, \texttt{ARRaycastManager} \\
+Networking & \texttt{com.unity.netcode.gameobjects} 2.13.1, UTP 2.6.0 & Named custom messaging (\texttt{CustomMessagingManager}) over UDP port \texttt{7777} \\
+Cloud Relay & \texttt{com.unity.services.multiplayer} 2.3.0 & Optional 6-char Unity Relay fallback when Cloud Project ID is linked \\
+Input \& UI & \texttt{com.unity.inputsystem} 1.20.1, uGUI 2.0.0, TMP & Card drag/tap placement, 2-finger pinch/twist, safe-area 1920$\times$1080 HUD \\
+Verification & \texttt{com.unity.test-framework} 1.6.0 & 59 EditMode unit tests + 22 PlayMode integration tests \\
+\bottomrule
+\end{tabularx}
+\caption{Project package versions and runtime configuration.}
+\end{table}
+
+\subsection{Code-Driven Asset, Scene, and UI Generation}
+The project uses deterministic C\# Editor builders so all ScriptableObjects, skins, scenes, and APKs can be regenerated cleanly from batch commands:
+
+\begin{itemize}
+    \item \textbf{Data Generation \& Pre-Build Validation} (\texttt{MatchDataAssetGenerator.cs}): Generates \texttt{MatchConfig.asset}, 9 \texttt{UnitDefinition} assets (\texttt{Unit\_0..8}), and 12 \texttt{CardDefinition} assets (\texttt{Card\_0..11}), enforcing \texttt{MatchDataValidator} through \texttt{IPreprocessBuildWithReport}.
+    \item \textbf{3D Troop Pipeline} (\texttt{TroopModelAssetPostprocessor.cs}, \texttt{UnitModelBuilder.cs}): Imports sculpted \texttt{.fbx} meshes from \texttt{Assets/\_Project/Resources/TroopModels/} (\texttt{Troop\_0\_Footman.fbx} through \texttt{Troop\_8\_Lancer.fbx}), preserving articulated transform pivots (\texttt{Spine}, \texttt{Head}, \texttt{ArmL}, \texttt{ArmR}, \texttt{SpecialPivot}) and naming-tag color zones (\texttt{\_\_PRI}, \texttt{\_\_SEC}, \texttt{\_\_ACC}, \texttt{\_\_STL}, \texttt{\_\_GLD}, etc.) colored at runtime via \texttt{MaterialPropertyBlock} (zero material instantiation).
+    \item \textbf{Studio Card Portraits} (\texttt{UnitCardIconRenderer.cs}): Renders clean studio 3D portraits (\texttt{CardIcon\_0..11.png}) from the same troop meshes for deck and hand cards.
+    \item \textbf{Procedural Clash UI Skin \& Painted Art} (\texttt{ClashUiSkinGenerator.cs}, \texttt{SafeAreaFitter.cs}): Generates anti-aliased 9-sliced beveled buttons/panels alongside painted artwork (\texttt{ClashRoyalCrest.png}, \texttt{ClashElixirDrop.png}) and dynamic hover/press scale animation (\texttt{UiInteractiveAnimator}).
+    \item \textbf{Tower Architecture} (\texttt{BaseView.cs}): Procedurally assembles crenellated King Keeps (stepped stone plinths, four corner bastion turrets, arched oak gates, royal banners, crown dome, and retractable cannon) and Watchtowers topped with two rotating \texttt{Troop\_1\_Archer} defenders per side tower.
+    \item \textbf{Automated Scene \& APK Builders}: \texttt{M0ProjectSetup.cs}, \texttt{M2ProjectSetup.cs}, \texttt{M3ProjectSetup.cs}, and \texttt{M0BuildRunner.BuildAndroid} generate \texttt{Boot.unity}, \texttt{MainMenu.unity}, \texttt{Match\_Flat.unity}, and \texttt{Match\_AR.unity}, plus compile \texttt{Builds/ARRoyale-v1.3.0.apk}.
+\end{itemize}
+
+% =========================================================================
+\section{Modular 10-Assembly Architecture}
+% =========================================================================
+
+All C\# code lives in \texttt{Assets/\_Project/Scripts/} and is partitioned by explicit \texttt{.asmdef} dependency boundaries. Crucially, \texttt{Lanefront.Sim.asmdef} sets \texttt{"noEngineReferences": true}, guaranteeing zero references to \texttt{UnityEngine}.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+    node distance=0.8cm and 0.9cm,
+    box/.style={draw=RoyalBlue, fill=CodeBg, rounded corners=4pt, minimum width=2.9cm, minimum height=0.78cm, align=center, font=\small\bfseries, text=NavyDark},
+    simbox/.style={draw=TealOk, fill=TealOk!10, rounded corners=4pt, minimum width=7.2cm, minimum height=0.85cm, align=center, font=\small\bfseries, text=TealOk},
+    arr/.style={-{Stealth[length=2.3mm]}, thick, color=SlateText}
+]
+    \node[box, minimum width=5.6cm] (app) {Lanefront.App\\{\scriptsize\normalfont Boot, MainMenu, MatchInstaller}};
+    \node[box, below left=0.85cm and -0.4cm of app] (ui) {Lanefront.UI\\{\scriptsize\normalfont HUD, Input, SafeArea}};
+    \node[box, below right=0.85cm and -0.4cm of app] (net) {Lanefront.Net\\{\scriptsize\normalfont NGO, UDP LAN, ClientReplica}};
+    \node[box, below=0.85cm of ui] (pres) {Lanefront.Presentation\\{\scriptsize\normalfont BaseView, UnitView, Mapper}};
+    \node[box, below=0.85cm of net] (ar) {Lanefront.AR\\{\scriptsize\normalfont SharedOriginAnchor, Light, Torch}};
+    \node[box, below=0.85cm of pres] (data) {Lanefront.Data\\{\scriptsize\normalfont ScriptableObjects, Baker}};
+    \node[box, below=0.85cm of ar] (core) {Lanefront.Core\\{\scriptsize\normalfont Interfaces, Pools, Settings}};
+    \node[simbox, below=0.95cm of $(data)!0.5!(core)$] (sim) {Lanefront.Sim (Pure C\# $\cdot$ noEngineReferences: true $\cdot$ 20\,Hz Deterministic World)};
+
+    \draw[arr] (app) -- (ui);
+    \draw[arr] (app) -- (net);
+    \draw[arr] (ui) -- (pres);
+    \draw[arr] (pres) -- (data);
+    \draw[arr] (pres) -- (ar);
+    \draw[arr] (net) -- (core);
+    \draw[arr] (net) -- (sim);
+    \draw[arr] (ar) -- (core);
+    \draw[arr] (data) -- (sim);
+    \draw[arr] (pres) -- (sim);
+\end{tikzpicture}
+\caption{Assembly dependency DAG isolating \texttt{Lanefront.Sim} from Unity Engine, rendering, and network transports.}
+\end{figure}
+
+\begin{itemize}
+    \item \textbf{\texttt{Lanefront.Sim}}: Fixed-step simulation (\texttt{SimWorld}), unit struct arrays (\texttt{UnitStore}), quantized snapshot types (\texttt{SnapshotFrame}, \texttt{SnapshotUnit}), deterministic PRNG (\texttt{DeterministicRng}), 9 gameplay systems, AI player (\texttt{AiPlayer}), and headless 100-match \texttt{BalanceHarness}.
+    \item \textbf{\texttt{Lanefront.Core}}: Cross-layer abstractions (\texttt{ISharedOrigin}, \texttt{IArSurfacePlacer}, \texttt{ITorchController}, \texttt{IArEnvironmentController}, \texttt{ISettingsService}), \texttt{MatchLaunchOptions}, and \texttt{ObjectPool}.
+    \item \textbf{\texttt{Lanefront.Data} / \texttt{.Data.Editor}}: Authoring assets baked into immutable runtime \texttt{MatchRules} structs.
+    \item \textbf{\texttt{Lanefront.Net}}: Unified \texttt{IMatchLink} contract implemented identically by \texttt{LocalMatchLink}, \texttt{ReplayMatchLink}, and \texttt{NgoMatchLink}, plus \texttt{LanRoomDiscovery}, \texttt{RoomCodeCodec}, \texttt{NetworkPacketCodec}, and \texttt{ClientReplica}.
+    \item \textbf{\texttt{Lanefront.AR}}: Hardware-agnostic origin interfaces implemented by \texttt{SharedOriginAnchor}, \texttt{ARLightEstimationDriver}, \texttt{ARCameraTorchController}, and \texttt{AROcclusionController}.
+    \item \textbf{\texttt{Lanefront.Presentation}, \texttt{.UI}, \texttt{.App}}: Runtime composition root (\texttt{MatchInstaller}) binding \texttt{IMatchLink} $\rightarrow$ \texttt{ClientReplica} $\rightarrow$ \texttt{MatchPresentationFeed} $\rightarrow$ \texttt{MatchHudView} and \texttt{UnitViewManager}.
+\end{itemize}
+
+% =========================================================================
+\section{Deterministic 20\,Hz Simulation Mechanics}
+% =========================================================================
+
+All combat lives inside \texttt{SimWorld.cs}, stepping at a fixed $\Delta t = 0.05\,\text{s}$ ($20\,\text{Hz}$). World coordinates operate in logical 1D lane space $(\text{lane}, s)$:
+
+\begin{itemize}
+    \item \textbf{Board Constants}: \texttt{LaneCount = 2}, \texttt{LaneLength = 16.0} ($s \in [0, 16]$), \texttt{LaneSpacing = 5.0}, mapped to real meters in \texttt{BattlefieldMapper} by $\text{RenderScale} = 0.05$ ($16.0 \times 0.05 = 0.80\,\text{m}$ tabletop arena).
+    \item \textbf{Towers \& Crown Rules}: Each side starts with one King Keep ($3000\,\text{HP}$ at $s=0$ / $s=16$, \texttt{IsAwake = false} until damaged or a Watchtower falls) and two Watchtowers ($1500\,\text{HP}$ at $s=1.6$ / $s=14.4$, mounted with two Archers). Destroying a side Watchtower grants $+1$ Crown and opens \texttt{PocketDeployExtensionS = 4.5}; destroying the King Keep grants $3$ Crowns and ends the match immediately.
+    \item \textbf{Timing \& Elixir}: $3\,\text{s}$ Countdown $\rightarrow$ $180\,\text{s}$ Regulation (Double-Elixir Surge at $120\,\text{s}$) $\rightarrow$ up to $60\,\text{s}$ Sudden Death. Players begin with $5.0$ Elixir (max $10.0$, regen $0.5/\text{s}$ normal, $1.0/\text{s}$ surge) cycling an active 8-card deck (\texttt{HandSize = 4} + \texttt{WaitQueueSize = 4}).
+\end{itemize}
+
+\subsection{Fixed Execution Pipeline of the 9 Simulation Systems}
+Every $20\,\text{Hz}$ tick executes \texttt{ISimSystem} instances in strict order:
+\begin{enumerate}
+    \item \texttt{CommandSystem} --- Enforces Elixir cost, deploy zone bounds (normal or pocket), rate limit ($5\,\text{cmd/s}$), caps ($40$ units/player, $14$/lane), and instantiates units or spell zones.
+    \item \texttt{EnergySystem} --- Advances Elixir accumulation safely within $[0, 10]$.
+    \item \texttt{TimerSystem} --- Updates match timer, triggers $2\times$ Surge, and manages Sudden Death overtime.
+    \item \texttt{TargetingSystem} --- Acquires ground/air targets (\texttt{TargetMask}) using hysteresis ($0.5$) to avoid target thrashing.
+    \item \texttt{CombatSystem} --- Advances attack wind-ups ($0.2\,\text{s}$), tower defense shots, Mender healing, and splash/charge multipliers.
+    \item \texttt{ApplyDamageSystem} --- Applies queued damage atomically so simultaneous kills resolve fairly; wakes King Keeps upon taking damage.
+    \item \texttt{MovementSystem} --- Two-pass movement along lanes allowing trailing troops to bypass stalled units (e.g., ranged siege Mortars at $4.2\,\text{m}$ range) while applying Frost slow / Rage haste modifiers.
+    \item \texttt{DeathSystem} --- Reclaims dead slots (\texttt{MaxUnits = 128}), collapses destroyed Watchtowers, and unlocks pocket deploy zones.
+    \item \texttt{MatchRuleSystem} --- Evaluates 3-Crown victories, tower tiebreakers, and match completion events.
+\end{enumerate}
+
+\begin{table}[htbp]
+\centering
+\scriptsize
+\begin{tabular}{@{}c l l c c c c l@{}}
+\toprule
+\textbf{ID} & \textbf{Card} & \textbf{Role / Kind} & \textbf{Cost} & \textbf{HP} & \textbf{DMG} & \textbf{Range} & \textbf{Special Behavior} \\
+\midrule
+0 & Footman & Ground Melee & 2 & 208 & 24 & 0.8 & Balanced fighter \\
+1 & Archer & Ground Anti-Air & 3 & 148 & 23.5 & 4.5 & Targets Ground + Air \\
+2 & Swarm ($\times 3$) & Ground Horde & 3 & 74 ea & 16.2 & 0.6 & Spawns 3 fast raiders \\
+3 & Bulwark & Heavy Tank & 5 & 815 & 48 & 0.9 & High-HP frontliner ($0.8$ speed) \\
+4 & Skyraider & Flying Striker & 4 & 210 & 36 & 1.0 & Air unit targeting Ground + Air \\
+5 & Mender & Support Healer & 3 & 305 & 0 & --- & Heals $54\,\text{HP}$ in $3.0$ radius; halts near allies \\
+6 & Mortar & Siege Splash & 4 & 193 & 73 & 1.5--4.2 & Min-range blindspot; $1.2$ AoE splash \\
+7 & Warlord & Heavy Brawler & 6 & 485 & 56 & 1.0 & $1.3\times$ first hit modifier \\
+8 & Fireball & Spell AoE & 4 & --- & 240 & 2.6 rad & Cast anywhere meteor damage \\
+9 & Frost & Spell Zone & 3 & --- & --- & 2.8 rad & $50\%$ slow zone for $4.0\,\text{s}$ \\
+10 & Rage & Spell Zone & 2 & --- & --- & 3.0 rad & $+40\%$ speed \& attack rate for $4.5\,\text{s}$ \\
+11 & Lancer & Charge Striker & 3 & 245 & 34 & 1.0 & High speed ($2.15$) + $2.0\times$ first charge hit \\
+\bottomrule
+\end{tabular}
+\caption{All 12 baked cards in \texttt{MatchDataAssetGenerator.cs} (8 selected at runtime via \texttt{DeckMask}).}
+\end{table}
+
+% =========================================================================
+\section{Multiplayer Architecture \& Protocol (\texttt{Lanefront.Net})}
+% =========================================================================
+
+\subsection{Zero-Cloud LAN / Hotspot Discovery \& Room Codes}
+\texttt{MultiplayerSessionController} persists across scene loads (\texttt{DontDestroyOnLoad}) and orchestrates NGO connectivity without requiring external servers on local Wi-Fi or mobile hotspots:
+
+\begin{itemize}
+    \item \textbf{7-Character Crockford Base32 Encoding} (\texttt{RoomCodeCodec.cs}): Encodes the Host's 32-bit LAN IPv4 address (\texttt{GetBestLocalLanIpv4()}) into 7 uppercase unambiguous characters using alphabet \texttt{0123456789ABCDEFGHJKMNPQRSTVWXYZ} (omitting \texttt{I/L/O/U}). Clients can join via 7-char LAN code, raw \texttt{IPv4[:port]}, or a 6-char Unity Relay code (when Cloud Project ID is linked).
+    \item \textbf{UDP Auto-Discovery on Port \texttt{7778}} (\texttt{LanRoomDiscovery.cs}): Hosts waiting in the lobby broadcast \texttt{"LFR1"} discovery beacons every $0.65\,\text{s}$ containing Room Code, game port (\texttt{7777}), and Arena mode (Flat 3D vs AR). Guests emit \texttt{"LFP1"} broadcast probes every $1.6\,\text{s}$, expire rooms after $3.5\,\text{s}$, and display one-tap join cards automatically.
+\end{itemize}
+
+\subsection{Host-Authoritative Simulation \& Client Synchronization}
+All multiplayer matches run \texttt{NgoMatchLink} over \texttt{UnityTransport} using custom named messages (\texttt{FastBufferWriter} / \texttt{FastBufferReader}):
+
+\begin{itemize}
+    \item \textbf{Named Wire Channels} (\texttt{NetworkPacketCodec.cs}):
+    \begin{itemize}
+        \item \texttt{LF\_Start}: Synchronized \texttt{StartMatch(seedA, seedB, UseArArena)} and \texttt{ReturnToLobby}.
+        \item \texttt{LF\_Cmd} (ReliableSequenced): Client sends \texttt{(SlotIndex, Lane, DeployS)} only; Host overrides owner with authoritative \texttt{OwnerB}, preventing cheating or spoofing.
+        \item \texttt{LF\_Snap} ($10\,\text{Hz}$): Host \texttt{SimRunner} ticks at $20\,\text{Hz}$ and broadcasts compact binary snapshots every 2 ticks containing tick, timers, phase, 6 tower HPs, King wake bits, and quantized \texttt{SnapshotUnit} records.
+        \item \texttt{LF\_Event} (Reliable): Instant \texttt{Spawn}, \texttt{Attack}, \texttt{Death}, \texttt{BaseHit}, and \texttt{MatchEnded} notifications.
+        \item \texttt{LF\_Ctrl} \& \texttt{LF\_PState}: Synchronizes private player hand/next-card/Elixir state, \texttt{ClientDeckMask}, \texttt{ArenaAnchored} AR readiness status, Quick Emotes, \texttt{10\,s} disconnect grace timer, and mutual Rematch Accept/Decline handshakes.
+    \end{itemize}
+    \item \textbf{Client Smoothness} (\texttt{ClientReplica.cs}): Maintains an 8-frame snapshot circular buffer with a fixed \textbf{$150\,\text{ms}$ interpolation delay} and \textbf{$250\,\text{ms}$ extrapolation cap}. Reliable \texttt{LF\_Event} notifications populate \texttt{\_pendingSpawns} and \texttt{\_deadFilter} between $10\,\text{Hz}$ snapshots so units never suffer $100\,\text{ms}$ pop-in lag.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+    node distance=1.2cm,
+    actor/.style={draw=NavyDark, fill=CodeBg, rounded corners=3pt, minimum width=3.1cm, minimum height=0.7cm, font=\small\bfseries},
+    msg/.style={-{Stealth[length=2.3mm]}, thick, color=RoyalBlue},
+    rmsg/.style={-{Stealth[length=2.3mm]}, thick, dashed, color=TealOk}
+]
+    \node[actor] (guest) {Guest (Player B)};
+    \node[actor, right=7.2cm of guest] (host) {Host (Player A + SimRunner)};
+
+    \draw[SlateText, thick] (guest.south) -- +(0,-5.4cm);
+    \draw[SlateText, thick] (host.south) -- +(0,-5.4cm);
+
+    \draw[msg] ($(guest.south)+(0,-0.5cm)$) -- node[above, font=\scriptsize] {UDP 7778 Probe / Join UDP 7777} ($(host.south)+(0,-0.5cm)$);
+    \draw[rmsg] ($(host.south)+(0,-1.2cm)$) -- node[above, font=\scriptsize] {\texttt{LF\_Start}: SeedA, SeedB, UseArArena} ($(guest.south)+(0,-1.2cm)$);
+    \draw[msg] ($(guest.south)+(0,-1.9cm)$) -- node[above, font=\scriptsize] {\texttt{LF\_Ctrl}: ClientDeckMask + ArenaAnchored} ($(host.south)+(0,-1.9cm)$);
+    \draw[msg] ($(guest.south)+(0,-2.8cm)$) -- node[above, font=\scriptsize] {\texttt{LF\_Cmd}: (Slot, Lane, S) [Server forces OwnerB]} ($(host.south)+(0,-2.8cm)$);
+    \draw[rmsg] ($(host.south)+(0,-3.7cm)$) -- node[above, font=\scriptsize] {\texttt{LF\_Event}: Reliable Spawn / Death / Impact} ($(guest.south)+(0,-3.7cm)$);
+    \draw[rmsg] ($(host.south)+(0,-4.6cm)$) -- node[above, font=\scriptsize] {\texttt{LF\_Snap} (10 Hz): HPs + Quantized Units $\rightarrow$ ClientReplica 150ms lerp} ($(guest.south)+(0,-4.6cm)$);
+\end{tikzpicture}
+\caption{Multiplayer discovery, match handshake, and 20\,Hz/10\,Hz replication sequence.}
+\end{figure}
+
+% =========================================================================
+\section{AR Pipeline, Image Tracking \& Drift Stabilization}
+% =========================================================================
+
+In \texttt{Match\_AR.unity}, AR Foundation 6.5 and ARCore work together inside \texttt{SharedOriginAnchor.cs} to anchor the virtual $0.80\,\text{m}$ tabletop onto a physical table or printed A4 marker and continuously suppress visual-inertial odometry (VIO) drift.
+
+\subsection{Image Tracking Configuration (\texttt{BattleMat})}
+\begin{itemize}
+    \item \textbf{Reference Library} (\texttt{Assets/\_Project/Data/ReferenceImageLibrary.asset}): Registers image \texttt{"BattleMat"} pointing to \texttt{BattleMat.png} imported at $\ge 2048\,\text{px}$ with \texttt{npotScale = None}.
+    \item \textbf{Metric Physical Calibration}: Configures \texttt{m\_SpecifySize = 1} with exact A4 portrait dimensions $0.210\,\text{m} \times 0.297\,\text{m}$ so ARCore computes true metric depth immediately when scanning the mat.
+    \item \textbf{Optical Acquisition}: \texttt{M3ProjectSetup} enables \texttt{ARCameraManager.autoFocusRequested = true} and \texttt{TrackedPoseDriver} (\texttt{RotationAndPosition}, \texttt{UpdateAndBeforeRender}) so close-range BattleMat features stay crisp.
+\end{itemize}
+
+\subsection{Dual Placement Modes \& Gravity Leveling}
+\begin{enumerate}
+    \item \textbf{Primary Optical Marker Lock} (\texttt{ARTrackedImageManager}): When \texttt{"BattleMat"} reaches \texttt{TrackingState.Tracking}, \texttt{ToBattlefieldPose} verifies surface tilt $\le 22^\circ$ from gravity \texttt{Vector3.up} and projects forward orientation cleanly onto the horizontal $XZ$ plane. A $0.25\,\text{s}$ candidate stability window ($\le 0.03\,\text{m}$ position, $\le 5^\circ$ angle jitter) commits a hardware \texttt{ARAnchor} via \texttt{TryAddAnchorAsync}.
+    \item \textbf{Horizontal Plane \& Touch Placement Fallback}: When tapping the screen (\texttt{TryPlaceAtScreenPoint}) or triggering auto-place (\texttt{TryAutoPlaceOnDetectedPlane}), the anchor prefers center-screen \texttt{ARPlane} raycasts or the largest forward-aligned horizontal plane (\texttt{subsumedBy == null}), clamps the arena elevation to \texttt{hitPlane.center.y}, and aligns Player A / Player B home bases toward or opposite the player via \texttt{BuildCameraAlignedPose}. Any early feature-point placement sets \texttt{\_needsPlaneUpgrade = true} so it automatically upgrades onto a hardware plane anchor once a table plane stabilizes.
+\end{enumerate}
+
+\subsection{Multi-Layer Anti-Drift \& Lighting Architecture}
+Four coordinated runtime mechanisms keep the platform steady as the player moves $360^\circ$ around the table:
+
+\begin{itemize}
+    \item \textbf{Background Plane Refinement (\texttt{SetPlanesActive})}: Instead of turning off \texttt{ARPlaneManager} upon lock, only visual components (\texttt{ARPlaneMeshVisualizer}, \texttt{MeshRenderer}, \texttt{LineRenderer}, \texttt{MeshCollider}) are hidden. \texttt{ARPlaneManager} stays enabled so ARCore continues updating plane geometry, following \texttt{subsumedBy} plane merges, and locking vertical elevation $Y$ to the table surface.
+    \item \textbf{Continuous Optical Re-Anchoring (\texttt{ProcessLockedTrackedImage})}: While locked, \texttt{ARTrackedImage} updates keep feeding the live optical target pose whenever the printed BattleMat is in camera view; if VIO drifts $> 1.5\,\text{cm}$ or $> 1.5^\circ$, the hardware \texttt{ARAnchor} refreshes cleanly (rate-limited at $1.25\,\text{s}$ cooldown).
+    \item \textbf{Dual-Band Jitter Deadzone \& Loop-Closure Filter (\texttt{FilterAndApplyPose})}: Eliminates micro-shimmer below $1.8\,\text{mm}$ / $0.25^\circ$, exponentially smooths normal anchor updates ($k = 10\text{--}14\,\text{s}^{-1}$), rejects 1-frame spikes ($> 0.35\,\text{m}$ / $> 22^\circ$), and converges smoothly once sustained across $\ge 3$ frames (genuine ARCore relocalization).
+    \item \textbf{Input Guard \& Indoor AR Lighting}: Single-finger screen drags never rotate the AR board (yaw twist is reserved strictly for 2-finger twist gestures in \texttt{MatchInputController}). Simultaneously, \texttt{ARLightEstimationDriver} enforces a $1.15\text{--}1.90$ directional intensity floor, luminance-lifted color balance, steep top-down light pitch ($\le -0.58$), an opposite shadowless cool fill light, and bright \texttt{Trilight} ambient bounce so shaded towers, Archers, and units remain clear indoors.
+\end{itemize}
+
+% =========================================================================
+\section{Verification \& Build Pipeline}
+% =========================================================================
+
+All changes are verified against automated batch tests and CLI builds prior to USB deployment:
+\begin{itemize}
+    \item \textbf{Project Verification}: \texttt{unity projects verify} completes with exit code \texttt{0} (zero compilation or scene errors).
+    \item \textbf{Automated Test Suites}: \textbf{59/59 EditMode} tests (simulation determinism, 9 systems, quantization, deck rules, room codecs) and \textbf{22/22 PlayMode} tests (UI wiring, party lobby, AR state transitions, multiplayer flows) pass with 0 failures and 0 skipped tests.
+    \item \textbf{Device Build}: Built via \texttt{Lanefront.App.Editor.M0BuildRunner.BuildAndroid} into \texttt{Builds/ARRoyale-v1.3.0.apk} ($53.7\,\text{MB}$) and deployed over ADB USB.
+\end{itemize}
+
+\end{document}

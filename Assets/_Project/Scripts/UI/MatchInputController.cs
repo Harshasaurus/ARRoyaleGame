@@ -235,14 +235,21 @@ namespace Lanefront.UI
 
         void HandlePointerInteraction()
         {
+            bool hasTouch = Touchscreen.current != null && Touchscreen.current.primaryTouch.press.isPressed;
             Pointer pointer = Pointer.current;
-            if (pointer == null)
+            if (!hasTouch && pointer == null)
             {
+                if (_wasPressedLastFrame)
+                {
+                    _wasPressedLastFrame = false;
+                }
                 return;
             }
 
-            bool isPressed = pointer.press.isPressed;
-            Vector2 screenPos = pointer.position.ReadValue();
+            bool isPressed = hasTouch || (pointer != null && pointer.press.isPressed);
+            Vector2 screenPos = hasTouch
+                ? Touchscreen.current.primaryTouch.position.ReadValue()
+                : pointer.position.ReadValue();
 
             // Right-button drag always orbits smoothly on desktop/Editor.
             if (_orbitCamera != null && Mouse.current != null && Mouse.current.rightButton.isPressed)
@@ -274,32 +281,31 @@ namespace Lanefront.UI
 
                 if (!overUi && _awaitingArAnchor)
                 {
-                    _surfacePlacer?.TryPlaceAtScreenPoint(screenPos);
-                    _singleTouchPressed = false;
+                    _surfacePlacer?.TrySelectAreaAtScreenPoint(screenPos);
                     _wasPressedLastFrame = isPressed;
                     return;
                 }
             }
+            else if (isPressed && _singleTouchPressed && _awaitingArAnchor && !_multiTouchCooldown)
+            {
+                _surfacePlacer?.TrySelectAreaAtScreenPoint(screenPos);
+                _wasPressedLastFrame = isPressed;
+                return;
+            }
             else if (isPressed && _singleTouchPressed && !_draggingCard && !_awaitingArAnchor && !_multiTouchCooldown)
             {
-                bool canRotate = _orbitCamera != null || _rotateArenaYaw != null;
-                if (canRotate && !_singleTouchMoved && Vector2.Distance(screenPos, _singlePressStartPos) > SingleDragThresholdPx)
+                // Single-finger drag orbits Flat 3D camera only; AR tabletop keeps rotation strictly to two-finger twist so touches never cause yaw drift.
+                bool canOrbit = _orbitCamera != null;
+                if (canOrbit && !_singleTouchMoved && Vector2.Distance(screenPos, _singlePressStartPos) > SingleDragThresholdPx)
                 {
                     _singleTouchMoved = true;
                     _orbitingCamera = true;
                     _lastOrbitScreenPos = screenPos;
                 }
-                else if (_singleTouchMoved && canRotate)
+                else if (_singleTouchMoved && canOrbit)
                 {
                     Vector2 delta = screenPos - _lastOrbitScreenPos;
-                    if (_orbitCamera != null)
-                    {
-                        _orbitCamera.OrbitBy(delta);
-                    }
-                    else
-                    {
-                        _rotateArenaYaw?.Invoke(delta.x * 0.28f);
-                    }
+                    _orbitCamera.OrbitBy(delta);
                     _lastOrbitScreenPos = screenPos;
                 }
             }

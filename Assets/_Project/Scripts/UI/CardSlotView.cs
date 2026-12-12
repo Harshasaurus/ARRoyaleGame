@@ -77,6 +77,10 @@ namespace Lanefront.UI
         public void SetIconImage(Image iconImage)
         {
             _iconImage = iconImage;
+            if (_iconImage != null)
+            {
+                _iconImage.preserveAspect = true;
+            }
         }
 
         void Awake()
@@ -143,6 +147,7 @@ namespace Lanefront.UI
 
                 if (_iconImage != null)
                 {
+                    _iconImage.preserveAspect = true;
                     _iconImage.sprite = card.Icon;
                     _iconImage.enabled = card.Icon != null;
                 }

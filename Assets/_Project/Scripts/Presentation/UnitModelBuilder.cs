@@ -25,6 +25,13 @@ namespace Lanefront.Presentation
         public Vector3 RestArmRightPos;
         public Vector3 RestSpecialPos;
 
+        public Animator Animator;
+        public bool UsesTexturedMaterial;
+        public GameObject MortarBlueRoot;
+        public GameObject MortarRedRoot;
+        public Transform MortarArmBlue;
+        public Transform MortarArmRed;
+
         public float BasePadScale;
         public float HealthBarHeight;
     }
@@ -51,48 +58,70 @@ namespace Lanefront.Presentation
             "TroopModels/Troop_3_Bulwark",
             "TroopModels/Troop_4_Skyraider",
             "TroopModels/Troop_5_Mender",
-            "TroopModels/Troop_6_Mortar",
+            "TroopModels/Troop_6_Mortar_Blue",
             "TroopModels/Troop_7_Warlord",
             "TroopModels/Troop_8_Lancer"
         };
 
+        const string MortarRedResourcePath = "TroopModels/Troop_6_Mortar_Red";
+
+        static readonly float[] KayKitModelScales =
+        {
+            0.36f, // 0 Footman
+            0.35f, // 1 Archer
+            0.29f, // 2 Swarm
+            0.42f, // 3 Bulwark
+            0.28f, // 4 Skyraider
+            0.35f, // 5 Mender
+            0.82f, // 6 Mortar (with useFileScale=false -> 1 Blender unit = 1m)
+            0.43f, // 7 Warlord
+            0.37f  // 8 Lancer
+        };
+
         static readonly float[] ArchetypePadScales =
         {
-            0.68f, // 0 Footman
-            0.62f, // 1 Archer
-            0.50f, // 2 Swarm
-            0.94f, // 3 Bulwark
-            0.66f, // 4 Skyraider
-            0.66f, // 5 Mender
-            0.80f, // 6 Mortar
-            0.96f, // 7 Warlord
-            0.72f  // 8 Lancer
+            0.48f, // 0 Footman
+            0.44f, // 1 Archer
+            0.36f, // 2 Swarm
+            0.66f, // 3 Bulwark
+            0.42f, // 4 Skyraider
+            0.46f, // 5 Mender
+            0.62f, // 6 Mortar
+            0.68f, // 7 Warlord
+            0.50f  // 8 Lancer
         };
 
         static readonly float[] ArchetypeHealthBarHeights =
         {
-            1.48f, // 0 Footman
-            1.44f, // 1 Archer
-            1.05f, // 2 Swarm
-            1.75f, // 3 Bulwark
-            1.15f, // 4 Skyraider
-            1.50f, // 5 Mender
-            1.38f, // 6 Mortar
-            1.88f, // 7 Warlord
-            1.62f  // 8 Lancer
+            1.05f, // 0 Footman
+            1.02f, // 1 Archer
+            0.78f, // 2 Swarm
+            1.24f, // 3 Bulwark
+            0.84f, // 4 Skyraider
+            1.06f, // 5 Mender
+            1.00f, // 6 Mortar
+            1.32f, // 7 Warlord
+            1.14f  // 8 Lancer
         };
 
         static readonly GameObject[] CachedFbxPrefabs = new GameObject[9];
+        static GameObject _cachedMortarRedPrefab;
+        static readonly RuntimeAnimatorController[] CachedAnimators = new RuntimeAnimatorController[9];
 
-        /// <summary>Constructs the complete articulated 3D miniature hierarchy for defId (0..8) beneath visualPivot.</summary>
+        /// <summary>Constructs the complete 3D miniature hierarchy for defId (0..8) beneath visualPivot.</summary>
         public static void BuildArchetypeModel(
             Transform visualPivot,
             byte defId,
             Color teamColor,
             Color unitTint,
             MaterialPropertyBlock block,
-            out UnitRigHandles rig)
+            out UnitRigHandles rig,
+            byte owner = 255)
         {
+            byte effectiveOwner = owner <= 1
+                ? owner
+                : (teamColor == MiniVisualMaterials.TeamBColor ? (byte)1 : (byte)0);
+
             rig = new UnitRigHandles
             {
                 PrimaryParts = new Renderer[16],
@@ -106,7 +135,7 @@ namespace Lanefront.Presentation
             Color armorPrimary = Color.Lerp(unitTint, teamColor, 0.42f);
             Color clothAccent = Color.Lerp(teamColor, Color.white, 0.15f);
 
-            if (TryBuildFromFbx(visualPivot, defId, litMat, block, armorPrimary, clothAccent, ref rig))
+            if (TryBuildFromFbx(visualPivot, defId, effectiveOwner, litMat, block, armorPrimary, clothAccent, ref rig))
             {
                 if (rig.ArmLeft != null) { rig.RestArmLeftPos = rig.ArmLeft.localPosition; rig.RestArmLeftRot = rig.ArmLeft.localRotation; }
                 if (rig.ArmRight != null) { rig.RestArmRightPos = rig.ArmRight.localPosition; rig.RestArmRightRot = rig.ArmRight.localRotation; }
@@ -402,6 +431,7 @@ namespace Lanefront.Presentation
         static bool TryBuildFromFbx(
             Transform visualPivot,
             byte defId,
+            byte owner,
             Material litMat,
             MaterialPropertyBlock block,
             Color primary,
@@ -428,48 +458,170 @@ namespace Lanefront.Presentation
             rig.BasePadScale = ArchetypePadScales[defId];
             rig.HealthBarHeight = ArchetypeHealthBarHeights[defId];
 
-            GameObject instance = Object.Instantiate(prefab, visualPivot, false);
+            if (defId == 6)
+            {
+                return BuildMortarDualTeamModel(visualPivot, prefab, owner, block, ref rig);
+            }
+
+            bool isKayKitSkinned = prefab.GetComponentsInChildren<SkinnedMeshRenderer>(true).Length > 0;
+            Transform modelParent = visualPivot;
+            if (isKayKitSkinned)
+            {
+                var scaleHolder = new GameObject("ModelScaleHolder");
+                scaleHolder.transform.SetParent(visualPivot, false);
+                scaleHolder.transform.localPosition = Vector3.zero;
+                scaleHolder.transform.localRotation = Quaternion.identity;
+                scaleHolder.transform.localScale = Vector3.one * KayKitModelScales[defId];
+                modelParent = scaleHolder.transform;
+            }
+
+            GameObject instance = Object.Instantiate(prefab, modelParent, false);
             instance.name = "ModelRoot";
             instance.transform.localPosition = Vector3.zero;
             instance.transform.localRotation = Quaternion.identity;
             instance.transform.localScale = Vector3.one;
 
-            rig.Spine = FindChildRecursive(instance.transform, "Spine") ?? instance.transform;
-            rig.Head = FindChildRecursive(instance.transform, "Head");
+            rig.Spine = FindChildRecursive(instance.transform, "Spine")
+                        ?? FindChildRecursive(instance.transform, "spine")
+                        ?? instance.transform;
+            rig.Head = FindChildRecursive(instance.transform, "Head")
+                       ?? FindChildRecursive(instance.transform, "head");
             rig.ArmLeft = FindChildRecursive(instance.transform, "ArmL");
             rig.ArmRight = FindChildRecursive(instance.transform, "ArmR");
             rig.SpecialPivot = FindChildRecursive(instance.transform, "SpecialPivot");
 
-            MeshRenderer[] renderers = instance.GetComponentsInChildren<MeshRenderer>(true);
-            for (int i = 0; i < renderers.Length; i++)
+            if (isKayKitSkinned)
             {
-                MeshRenderer renderer = renderers[i];
-                Collider col = renderer.GetComponent<Collider>();
-                if (col != null)
+                rig.UsesTexturedMaterial = true;
+                Material teamMat = MiniVisualMaterials.GetTroopTeamMaterial(defId, owner);
+                Renderer[] allRenderers = instance.GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < allRenderers.Length; i++)
                 {
-                    if (Application.isPlaying) Object.Destroy(col);
-                    else Object.DestroyImmediate(col);
+                    Renderer renderer = allRenderers[i];
+                    DestroyRendererCollider(renderer);
+                    renderer.sharedMaterial = teamMat;
+                    MiniVisualMaterials.SetRendererColor(renderer, block, Color.white);
                 }
 
-                renderer.sharedMaterial = litMat;
-                Color colValue = ResolvePartZoneAndColor(renderer.gameObject.name, primary, team, out int zone);
-                MiniVisualMaterials.SetRendererColor(renderer, block, colValue);
+                RuntimeAnimatorController ctrl = LoadTroopAnimator(defId);
+                if (ctrl != null)
+                {
+                    Animator anim = instance.GetComponent<Animator>();
+                    if (anim == null)
+                    {
+                        anim = instance.AddComponent<Animator>();
+                    }
+                    anim.runtimeAnimatorController = ctrl;
+                    anim.applyRootMotion = false;
+                    anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                    anim.updateMode = AnimatorUpdateMode.Normal;
+                    rig.Animator = anim;
+                }
+            }
+            else
+            {
+                MeshRenderer[] renderers = instance.GetComponentsInChildren<MeshRenderer>(true);
+                for (int i = 0; i < renderers.Length; i++)
+                {
+                    MeshRenderer renderer = renderers[i];
+                    DestroyRendererCollider(renderer);
+                    renderer.sharedMaterial = litMat;
+                    Color colValue = ResolvePartZoneAndColor(renderer.gameObject.name, primary, team, out int zone);
+                    MiniVisualMaterials.SetRendererColor(renderer, block, colValue);
 
-                if (zone == 1 && rig.PrimaryCount < rig.PrimaryParts.Length)
-                {
-                    rig.PrimaryParts[rig.PrimaryCount++] = renderer;
-                }
-                else if (zone == 2 && rig.SecondaryCount < rig.SecondaryParts.Length)
-                {
-                    rig.SecondaryParts[rig.SecondaryCount++] = renderer;
-                }
-                else if (zone == 3 && rig.AccentCount < rig.AccentParts.Length)
-                {
-                    rig.AccentParts[rig.AccentCount++] = renderer;
+                    if (zone == 1 && rig.PrimaryCount < rig.PrimaryParts.Length) rig.PrimaryParts[rig.PrimaryCount++] = renderer;
+                    else if (zone == 2 && rig.SecondaryCount < rig.SecondaryParts.Length) rig.SecondaryParts[rig.SecondaryCount++] = renderer;
+                    else if (zone == 3 && rig.AccentCount < rig.AccentParts.Length) rig.AccentParts[rig.AccentCount++] = renderer;
                 }
             }
 
             return true;
+        }
+
+        static bool BuildMortarDualTeamModel(
+            Transform visualPivot,
+            GameObject bluePrefab,
+            byte owner,
+            MaterialPropertyBlock block,
+            ref UnitRigHandles rig)
+        {
+            if (_cachedMortarRedPrefab == null)
+            {
+                _cachedMortarRedPrefab = Resources.Load<GameObject>(MortarRedResourcePath);
+            }
+
+            Material mortarMat = MiniVisualMaterials.GetTroopTeamMaterial(6, owner);
+            rig.UsesTexturedMaterial = true;
+
+            GameObject blueGo = Object.Instantiate(bluePrefab, visualPivot, false);
+            blueGo.name = "ModelRoot_Blue";
+            blueGo.transform.localPosition = Vector3.zero;
+            blueGo.transform.localRotation = Quaternion.identity;
+            blueGo.transform.localScale = Vector3.one * KayKitModelScales[6];
+            ApplyMortarMaterialAndFindArm(blueGo, mortarMat, block, out rig.MortarArmBlue);
+            rig.MortarBlueRoot = blueGo;
+
+            if (_cachedMortarRedPrefab != null)
+            {
+                GameObject redGo = Object.Instantiate(_cachedMortarRedPrefab, visualPivot, false);
+                redGo.name = "ModelRoot_Red";
+                redGo.transform.localPosition = Vector3.zero;
+                redGo.transform.localRotation = Quaternion.identity;
+                redGo.transform.localScale = Vector3.one * KayKitModelScales[6];
+                ApplyMortarMaterialAndFindArm(redGo, mortarMat, block, out rig.MortarArmRed);
+                rig.MortarRedRoot = redGo;
+                redGo.SetActive(owner == 1);
+            }
+
+            blueGo.SetActive(owner == 0 || rig.MortarRedRoot == null);
+            rig.SpecialPivot = (owner == 1 && rig.MortarArmRed != null) ? rig.MortarArmRed : rig.MortarArmBlue;
+            rig.Spine = visualPivot;
+            return true;
+        }
+
+        static void ApplyMortarMaterialAndFindArm(GameObject root, Material mat, MaterialPropertyBlock block, out Transform armTransform)
+        {
+            armTransform = null;
+            MeshRenderer[] renderers = root.GetComponentsInChildren<MeshRenderer>(true);
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                MeshRenderer r = renderers[i];
+                DestroyRendererCollider(r);
+                r.sharedMaterial = mat;
+                MiniVisualMaterials.SetRendererColor(r, block, Color.white);
+                if (r.name.IndexOf("catapult_arm", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    armTransform = r.transform;
+                }
+            }
+        }
+
+        static RuntimeAnimatorController LoadTroopAnimator(byte defId)
+        {
+            if (defId >= CachedAnimators.Length)
+            {
+                return null;
+            }
+
+            if (CachedAnimators[defId] == null)
+            {
+                CachedAnimators[defId] = Resources.Load<RuntimeAnimatorController>($"TroopModels/TroopAnimator_{defId}")
+                                         ?? Resources.Load<RuntimeAnimatorController>("TroopModels/TroopAnimator_Base");
+            }
+
+            return CachedAnimators[defId];
+        }
+
+        static void DestroyRendererCollider(Renderer renderer)
+        {
+            Collider col = renderer.GetComponent<Collider>();
+            if (col == null)
+            {
+                return;
+            }
+
+            if (Application.isPlaying) Object.Destroy(col);
+            else Object.DestroyImmediate(col);
         }
 
         static Transform FindChildRecursive(Transform root, string exactName)

@@ -195,10 +195,22 @@ namespace Lanefront.Net
                 }
             }
 
-            // Prune dead-filter entries once snapshot stops reporting them.
+            // Prune dead-filter entries ONLY once NO buffered snapshot in _ring still contains that unit ID
+            // (prevents killed units from flickering back to life when renderTime interpolates across the previous snapshot).
             for (int d = _deadFilterCount - 1; d >= 0; d--)
             {
-                if (FindInSnapshot(frame, _deadFilter[d]) < 0)
+                ushort deadId = _deadFilter[d];
+                bool inAnyBufferedSnapshot = false;
+                for (int r = 0; r < _ringCount; r++)
+                {
+                    if (FindInSnapshot(_ring[r], deadId) >= 0)
+                    {
+                        inAnyBufferedSnapshot = true;
+                        break;
+                    }
+                }
+
+                if (!inAnyBufferedSnapshot)
                 {
                     _deadFilter[d] = _deadFilter[--_deadFilterCount];
                 }

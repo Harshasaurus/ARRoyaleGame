@@ -47,6 +47,8 @@ namespace Lanefront.App
         bool _waitingForInitialLock;
         bool _pausedByTrackingLoss;
         bool _lastPlaneCandidate;
+        bool _lastAreaSelected;
+        bool _lastAreaPinned;
         bool _isReplayMode;
         bool _aiSentEndEmote;
         ReplayRecord _activeRecording;
@@ -59,6 +61,7 @@ namespace Lanefront.App
         BattlefieldMapper _mapper;
         ArenaBoardView _boardView;
         GhostPreviewView _ghostPreview;
+        ArPlacementPreviewView _arPlacementPreview;
         BaseView _baseA;
         BaseView _baseB;
         BaseView _leftTowerA;
@@ -85,6 +88,7 @@ namespace Lanefront.App
         public UnitViewManager ViewManager => _viewManager;
         public MatchHudView HudView => _hudView;
         public ArenaBoardView BoardView => _boardView;
+        public ArPlacementPreviewView ArPlacementPreview => _arPlacementPreview;
         public MatchAudioController AudioController => _matchAudio;
         public bool IsArMode => _isArMode;
         public bool IsWaitingForInitialLock => _waitingForInitialLock;
@@ -323,6 +327,10 @@ namespace Lanefront.App
             _leftTowerB = BaseView.Create(_battlefieldRoot, SimConstants.OwnerB, _mapper.SimToLocal(0, _rules.LaneLength - sideOffset), sideRadius, _worldFont, lane: 0, isKingTower: false);
             _rightTowerB = BaseView.Create(_battlefieldRoot, SimConstants.OwnerB, _mapper.SimToLocal(rightLane, _rules.LaneLength - sideOffset), sideRadius, _worldFont, lane: rightLane, isKingTower: false);
             _ghostPreview = GhostPreviewView.Create(_battlefieldRoot);
+            if (_isArMode)
+            {
+                _arPlacementPreview = ArPlacementPreviewView.Create(in _rules);
+            }
 
             _replica = new ClientReplica(in _rules);
             _replica.Attach(_matchLink);
@@ -432,9 +440,23 @@ namespace Lanefront.App
                 if (_sharedOrigin.State != OriginState.Locked)
                 {
                     bool hasPlane = _surfacePlacer != null && _surfacePlacer.HasSurfaceCandidate;
-                    if (hasPlane != _lastPlaneCandidate)
+                    bool hasArea = _surfacePlacer != null && _surfacePlacer.HasSelectedArea;
+                    bool isPinned = _surfacePlacer != null && _surfacePlacer.IsSelectedAreaPinned;
+                    if (_arPlacementPreview != null && _mapper != null)
+                    {
+                        _arPlacementPreview.SetAreaPreview(
+                            hasArea,
+                            hasArea ? _surfacePlacer.SelectedAreaPose : default,
+                            _mapper.RenderScale,
+                            isPinned,
+                            Time.unscaledTime);
+                    }
+
+                    if (hasPlane != _lastPlaneCandidate || hasArea != _lastAreaSelected || isPinned != _lastAreaPinned)
                     {
                         _lastPlaneCandidate = hasPlane;
+                        _lastAreaSelected = hasArea;
+                        _lastAreaPinned = isPinned;
                         RefreshArOriginOverlay();
                     }
 
@@ -834,6 +856,7 @@ namespace Lanefront.App
             bool locked = state == OriginState.Locked;
             if (locked)
             {
+                _arPlacementPreview?.SetAreaPreview(false, default, _mapper != null ? _mapper.RenderScale : 0.05f, false, Time.unscaledTime);
                 _mapper.ApplyOriginPose(_sharedOrigin.BattlefieldPose);
                 if (_battlefieldRoot != null)
                 {
@@ -900,8 +923,11 @@ namespace Lanefront.App
                     : "Opponent placed Arena! Aim at your side of the table & tap PLACE ARENA";
             }
 
-            bool hasPlane = _surfacePlacer != null && _surfacePlacer.HasSurfaceCandidate;
+            bool hasArea = _surfacePlacer != null && _surfacePlacer.HasSelectedArea;
+            bool hasPlane = hasArea || (_surfacePlacer != null && _surfacePlacer.HasSurfaceCandidate);
             _lastPlaneCandidate = hasPlane;
+            _lastAreaSelected = hasArea;
+            _lastAreaPinned = _surfacePlacer != null && _surfacePlacer.IsSelectedAreaPinned;
             _hudView.SetArOriginOverlay(!locked, status, hasPlane);
         }
     }

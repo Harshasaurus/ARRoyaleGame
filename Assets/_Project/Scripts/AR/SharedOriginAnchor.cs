@@ -27,31 +27,48 @@ namespace Lanefront.AR
         [Header("Marker & Stability")]
         [SerializeField] string _markerName = "BattleMat";
         [SerializeField] float _yawOffsetDeg;
-        [SerializeField] float _maxTiltDegrees = 26f;
-        [SerializeField] float _lockHoldSeconds = 0.20f;
-        [SerializeField] float _maxPositionJitterMeters = 0.045f;
-        [SerializeField] float _maxAngleJitterDegrees = 7f;
+        [SerializeField] float _maxTiltDegrees = 22f;
+        [SerializeField] float _lockHoldSeconds = 0.25f;
+        [SerializeField] float _maxPositionJitterMeters = 0.03f;
+        [SerializeField] float _maxAngleJitterDegrees = 5f;
 
         readonly List<ARRaycastHit> _raycastHits = new List<ARRaycastHit>(8);
 
         ARAnchor _anchor;
+        ARPlane _anchoredPlane;
         byte _localPlayerSlot;
         float _userYawOffsetDeg;
         Pose _candidateStartPose;
         float _candidateStartTime;
         float _nextRetryAnchorTime;
+        float _nextMarkerReanchorTime;
+        float _nextPlaneUpgradeTime;
         bool _hasCandidatePose;
         bool _isLocking;
         bool _subscribed;
         bool _hasHorizontalPlane;
         bool _lockedViaMarker;
+        bool _needsPlaneUpgrade;
+        bool _planeVisualsVisible = true;
+        bool _hasMarkerTarget;
+        Pose _markerTargetPose;
+        float _markerLastSeenTime;
+        int _pendingJumpFrames;
+        Pose _pendingJumpPose;
         bool _testOverrideActive;
+        bool _hasSelectedArea;
+        bool _isSelectedAreaPinned;
+        Pose _selectedAreaPose;
+        ARPlane _selectedAreaPlane;
 
         public OriginState State { get; private set; } = OriginState.Searching;
         public Pose BattlefieldPose { get; private set; }
         public string StatusMessage { get; private set; } = "Starting AR camera...";
         public bool HasSurfaceCandidate => _hasHorizontalPlane;
         public bool LockedViaMarker => _lockedViaMarker;
+        public bool HasSelectedArea => _hasSelectedArea;
+        public bool IsSelectedAreaPinned => _isSelectedAreaPinned;
+        public Pose SelectedAreaPose => _selectedAreaPose;
         public float UserYawOffsetDeg => _userYawOffsetDeg;
 
         public event Action<OriginState> StateChanged;
@@ -128,7 +145,14 @@ namespace Lanefront.AR
 
             if (State == OriginState.Locked)
             {
-                if (_anchor != null)
+                UpdateAnchoredPlaneElevation();
+
+                if (_lockedViaMarker && _hasMarkerTarget && Time.unscaledTime - _markerLastSeenTime < 0.25f)
+                {
+                    Pose opticalPose = ApplyUserYaw(_markerTargetPose);
+                    FilterAndApplyPose(opticalPose);
+                }
+                else if (_anchor != null)
                 {
                     if (_anchor.trackingState == TrackingState.None)
                     {
@@ -137,11 +161,11 @@ namespace Lanefront.AR
                     }
                     else
                     {
-                        Pose stabilized = ApplyUserYaw(ToLevelPose(new Pose(_anchor.transform.position, _anchor.transform.rotation), _anchor.transform.rotation));
-                        if (ShouldApplyAnchorUpdate(BattlefieldPose, stabilized))
-                        {
-                            BattlefieldPose = stabilized;
-                        }
+                        Pose anchorTarget = ApplyUserYaw(ToLevelPose(
+                            new Pose(_anchor.transform.position, _anchor.transform.rotation),
+                            _anchor.transform.rotation));
+                        anchorTarget = ConstrainPoseToAnchoredPlane(anchorTarget);
+                        FilterAndApplyPose(anchorTarget);
                     }
                 }
                 else if (!_isLocking && _anchorManager != null && _anchorManager.subsystem != null &&
@@ -151,12 +175,20 @@ namespace Lanefront.AR
                     _nextRetryAnchorTime = Time.unscaledTime + 0.75f;
                     _ = TryUpgradeDirectPoseToAnchorAsync(BattlefieldPose);
                 }
+
+                if (_needsPlaneUpgrade && !_lockedViaMarker && !_isLocking &&
+                    ARSession.state == ARSessionState.SessionTracking && Time.unscaledTime >= _nextPlaneUpgradeTime)
+                {
+                    _nextPlaneUpgradeTime = Time.unscaledTime + 0.6f;
+                    TryUpgradeFloatingPoseToPlane();
+                }
             }
             else if (State == OriginState.Lost && _anchor != null &&
                      _anchor.trackingState == TrackingState.Tracking &&
                      ARSession.state == ARSessionState.SessionTracking)
             {
                 BattlefieldPose = ApplyUserYaw(ToLevelPose(new Pose(_anchor.transform.position, _anchor.transform.rotation), _anchor.transform.rotation));
+                _pendingJumpFrames = 0;
                 SetState(OriginState.Locked);
                 SetStatus(_lockedViaMarker ? "Locked on Battle Mat" : "Arena anchored on table");
             }
@@ -176,6 +208,14 @@ namespace Lanefront.AR
             _userYawOffsetDeg = 0f;
             _hasCandidatePose = false;
             _lockedViaMarker = false;
+            _anchoredPlane = null;
+            _needsPlaneUpgrade = false;
+            _hasMarkerTarget = false;
+            _pendingJumpFrames = 0;
+            _hasSelectedArea = false;
+            _isSelectedAreaPinned = false;
+            _selectedAreaPose = default;
+            _selectedAreaPlane = null;
             _hasHorizontalPlane = ARSession.state == ARSessionState.SessionTracking;
             SetState(OriginState.Searching);
             UpdateSearchPrompt();
@@ -188,6 +228,14 @@ namespace Lanefront.AR
             _hasCandidatePose = false;
             _isLocking = false;
             _lockedViaMarker = false;
+            _anchoredPlane = null;
+            _needsPlaneUpgrade = false;
+            _hasMarkerTarget = false;
+            _pendingJumpFrames = 0;
+            _hasSelectedArea = false;
+            _isSelectedAreaPinned = false;
+            _selectedAreaPose = default;
+            _selectedAreaPlane = null;
 
             if (_anchor != null)
             {
@@ -202,6 +250,71 @@ namespace Lanefront.AR
             BeginSearch();
         }
 
+        /// <summary>Selects and pins the real-world arena placement area at the tapped screen position.</summary>
+        public bool TrySelectAreaAtScreenPoint(Vector2 screenPoint)
+        {
+            if (State == OriginState.Locked || _isLocking)
+            {
+                return false;
+            }
+
+            if (TryRaycastSurfacePose(screenPoint, out Pose pose, out ARPlane plane))
+            {
+                _selectedAreaPose = pose;
+                _selectedAreaPlane = plane;
+                _hasSelectedArea = true;
+                _isSelectedAreaPinned = true;
+                _hasHorizontalPlane = true;
+                UpdateSearchPrompt();
+                return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Updates the unpinned live preview footprint under the center reticle while scanning real surfaces.</summary>
+        public bool TryUpdateLiveAreaPreview()
+        {
+            if (State == OriginState.Locked || _isLocking || _isSelectedAreaPinned)
+            {
+                return _hasSelectedArea;
+            }
+
+            Vector2 center = new Vector2(Screen.width * 0.5f, Screen.height * 0.45f);
+            if (TryRaycastSurfacePose(center, out Pose pose, out ARPlane plane))
+            {
+                _selectedAreaPose = _hasSelectedArea
+                    ? new Pose(
+                        Vector3.Lerp(_selectedAreaPose.position, pose.position, 0.35f),
+                        Quaternion.Slerp(_selectedAreaPose.rotation, pose.rotation, 0.35f))
+                    : pose;
+                _selectedAreaPlane = plane;
+                _hasSelectedArea = true;
+                UpdateSearchPrompt();
+                return true;
+            }
+
+            return _hasSelectedArea;
+        }
+
+        /// <summary>Confirms placement onto the currently selected real-world area (or falls back to best detected plane).</summary>
+        public bool TryConfirmSelectedArea()
+        {
+            if (State == OriginState.Locked || _isLocking)
+            {
+                return false;
+            }
+
+            if (_hasSelectedArea)
+            {
+                ARPlane plane = ResolveRootPlane(_selectedAreaPlane) ?? FindBestHorizontalPlaneNear(_selectedAreaPose.position, 0.35f);
+                _ = LockOriginAsync(_selectedAreaPose, viaMarker: false, plane);
+                return true;
+            }
+
+            return TryAutoPlaceOnDetectedPlane();
+        }
+
         /// <summary>Fallback placement via ARRaycast against detected horizontal table planes or surface feature points.</summary>
         public bool TryPlaceAtScreenPoint(Vector2 screenPoint)
         {
@@ -210,8 +323,23 @@ namespace Lanefront.AR
                 return false;
             }
 
-            _raycastHits.Clear();
-            if (_raycastManager.Raycast(screenPoint, _raycastHits, TrackableType.PlaneWithinPolygon | TrackableType.PlaneWithinBounds))
+            if (TryRaycastSurfacePose(screenPoint, out Pose aligned, out ARPlane hitPlane))
+            {
+                _ = LockOriginAsync(aligned, viaMarker: false, hitPlane);
+                return true;
+            }
+
+            return false;
+        }
+
+        bool TryRaycastSurfacePose(Vector2 screenPoint, out Pose pose, out ARPlane targetPlane)
+        {
+            pose = default;
+            targetPlane = null;
+            if (_raycastManager != null)
+            {
+                _raycastHits.Clear();
+                if (_raycastManager.Raycast(screenPoint, _raycastHits, TrackableType.PlaneWithinPolygon | TrackableType.PlaneWithinBounds))
             {
                 for (int i = 0; i < _raycastHits.Count; i++)
                 {
@@ -221,9 +349,15 @@ namespace Lanefront.AR
                         continue;
                     }
 
-                    Pose aligned = BuildCameraAlignedPose(hit.pose.position);
-                    ARPlane hitPlane = hit.trackable as ARPlane;
-                    _ = LockOriginAsync(aligned, viaMarker: false, hitPlane);
+                    ARPlane hitPlane = ResolveRootPlane(hit.trackable as ARPlane);
+                    Vector3 groundedPos = hit.pose.position;
+                    if (hitPlane != null)
+                    {
+                        groundedPos.y = hitPlane.center.y;
+                    }
+
+                    pose = BuildCameraAlignedPose(groundedPos);
+                    targetPlane = hitPlane;
                     return true;
                 }
             }
@@ -235,21 +369,63 @@ namespace Lanefront.AR
                 {
                     ARRaycastHit hit = _raycastHits[i];
                     float dist = _arCamera != null ? Vector3.Distance(_arCamera.transform.position, hit.pose.position) : 1.0f;
-                    if (dist < 0.25f || dist > 3.5f)
+                    if (dist < 0.25f || dist > 2.5f)
                     {
                         continue;
                     }
 
-                    Pose aligned = BuildCameraAlignedPose(hit.pose.position);
-                    _ = LockOriginAsync(aligned, viaMarker: false);
+                    ARPlane nearbyPlane = FindBestHorizontalPlaneNear(hit.pose.position, 0.25f);
+                    Vector3 pos = hit.pose.position;
+                    if (nearbyPlane != null)
+                    {
+                        pos.y = nearbyPlane.center.y;
+                    }
+
+                    pose = BuildCameraAlignedPose(pos);
+                    targetPlane = nearbyPlane;
                     return true;
                 }
+            }
+            }
+
+            if (_arCamera != null)
+            {
+                // Tier 3: guaranteed camera screen-ray intersection against detected or estimated tabletop/floor height
+                // so tapping anywhere on screen always places the shadow arena right under the player's finger.
+                ARPlane refPlane = FindBestHorizontalPlaneForCamera();
+                float estY = refPlane != null ? refPlane.center.y : (_arCamera.transform.position.y - 0.65f);
+                Plane tablePlane = new Plane(Vector3.up, new Vector3(0f, estY, 0f));
+                Ray ray = _arCamera.ScreenPointToRay(screenPoint);
+                if (tablePlane.Raycast(ray, out float enter) && enter >= 0.25f && enter <= 4.5f)
+                {
+                    float clampedDist = Mathf.Clamp(enter, 0.35f, 3.0f);
+                    Vector3 pos = ray.GetPoint(clampedDist);
+                    pose = BuildCameraAlignedPose(pos);
+                    targetPlane = refPlane;
+                    return true;
+                }
+
+                Vector3 forwardFlat = Vector3.ProjectOnPlane(ray.direction, Vector3.up);
+                if (forwardFlat.sqrMagnitude < 1e-4f)
+                {
+                    forwardFlat = Vector3.ProjectOnPlane(_arCamera.transform.forward, Vector3.up);
+                }
+                if (forwardFlat.sqrMagnitude < 1e-4f)
+                {
+                    forwardFlat = Vector3.forward;
+                }
+
+                Vector3 fallbackPos = _arCamera.transform.position + forwardFlat.normalized * 1.0f;
+                fallbackPos.y = estY;
+                pose = BuildCameraAlignedPose(fallbackPos);
+                targetPlane = refPlane;
+                return true;
             }
 
             return false;
         }
 
-        /// <summary>Places the battlefield at the center of a detected horizontal plane, surface hit, or camera tabletop fallback.</summary>
+        /// <summary>Places the battlefield at the selected area, center of a detected horizontal plane, surface hit, or camera tabletop fallback.</summary>
         public bool TryAutoPlaceOnDetectedPlane()
         {
             if (State == OriginState.Locked || _isLocking)
@@ -257,23 +433,24 @@ namespace Lanefront.AR
                 return false;
             }
 
-            if (_planeManager != null)
+            if (_hasSelectedArea)
             {
-                foreach (ARPlane plane in _planeManager.trackables)
-                {
-                    if (plane != null && plane.trackingState == TrackingState.Tracking &&
-                        plane.alignment == PlaneAlignment.HorizontalUp)
-                    {
-                        Pose aligned = BuildCameraAlignedPose(plane.center);
-                        _ = LockOriginAsync(aligned, viaMarker: false, plane);
-                        return true;
-                    }
-                }
+                ARPlane selectedPlane = ResolveRootPlane(_selectedAreaPlane) ?? FindBestHorizontalPlaneNear(_selectedAreaPose.position, 0.35f);
+                _ = LockOriginAsync(_selectedAreaPose, viaMarker: false, selectedPlane);
+                return true;
             }
 
             if (TryPlaceAtScreenPoint(new Vector2(Screen.width * 0.5f, Screen.height * 0.5f)) ||
                 TryPlaceAtScreenPoint(new Vector2(Screen.width * 0.5f, Screen.height * 0.38f)))
             {
+                return true;
+            }
+
+            ARPlane bestPlane = FindBestHorizontalPlaneForCamera();
+            if (bestPlane != null)
+            {
+                Pose aligned = BuildCameraAlignedPose(bestPlane.center);
+                _ = LockOriginAsync(aligned, viaMarker: false, bestPlane);
                 return true;
             }
 
@@ -292,6 +469,18 @@ namespace Lanefront.AR
             }
 
             return false;
+        }
+
+        /// <summary>Deterministic helper allowing PlayMode tests to set a selected AR placement area cleanly without ARCore hardware.</summary>
+        public void SetSelectedAreaForTest(Pose pose, bool pinned)
+        {
+            _testOverrideActive = true;
+            _selectedAreaPose = pose;
+            _selectedAreaPlane = null;
+            _hasSelectedArea = true;
+            _isSelectedAreaPinned = pinned;
+            _hasHorizontalPlane = true;
+            UpdateSearchPrompt();
         }
 
         /// <summary>Deterministic helper allowing automated PlayMode tests to verify AR lock/loss transitions without hardware ARCore.</summary>
@@ -425,11 +614,20 @@ namespace Lanefront.AR
             {
                 foreach (ARPlane plane in _planeManager.trackables)
                 {
-                    if (plane != null && plane.alignment == PlaneAlignment.HorizontalUp &&
+                    if (plane == null)
+                    {
+                        continue;
+                    }
+
+                    if (!_planeVisualsVisible)
+                    {
+                        ApplyPlaneVisualState(plane, false);
+                    }
+
+                    if (plane.subsumedBy == null && plane.alignment == PlaneAlignment.HorizontalUp &&
                         plane.trackingState == TrackingState.Tracking)
                     {
                         foundHorizontal = true;
-                        break;
                     }
                 }
             }
@@ -467,19 +665,43 @@ namespace Lanefront.AR
 
         void UpdateSearchPrompt()
         {
-            if (_hasHorizontalPlane)
+            if (_isSelectedAreaPinned || _hasSelectedArea)
             {
-                SetStatus("Point at Battle Mat — or tap a table surface to place");
+                SetStatus("Shadow arena placed — tap another spot to move, or tap PLACE ARENA HERE");
+            }
+            else if (_hasHorizontalPlane)
+            {
+                SetStatus("Tap anywhere on table or floor to place the shadow arena");
             }
             else
             {
-                SetStatus("Point camera at Battle Mat (A4) or flat table");
+                SetStatus("Point at table/floor and tap anywhere to place the shadow arena");
             }
         }
 
         void OnTrackedImagesChanged(ARTrackablesChangedEventArgs<ARTrackedImage> args)
         {
-            if (State == OriginState.Locked || _isLocking || _testOverrideActive)
+            if (_testOverrideActive)
+            {
+                return;
+            }
+
+            if (State == OriginState.Locked)
+            {
+                for (int i = 0; i < args.added.Count; i++)
+                {
+                    ProcessLockedTrackedImage(args.added[i]);
+                }
+
+                for (int i = 0; i < args.updated.Count; i++)
+                {
+                    ProcessLockedTrackedImage(args.updated[i]);
+                }
+
+                return;
+            }
+
+            if (_isLocking)
             {
                 return;
             }
@@ -492,6 +714,42 @@ namespace Lanefront.AR
             for (int i = 0; i < args.updated.Count; i++)
             {
                 ProcessTrackedImage(args.updated[i]);
+            }
+        }
+
+        void ProcessLockedTrackedImage(ARTrackedImage image)
+        {
+            if (image == null || image.trackingState != TrackingState.Tracking ||
+                !string.Equals(image.referenceImage.name, _markerName, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            Pose? levelPose = ToBattlefieldPose(new Pose(image.transform.position, image.transform.rotation));
+            if (!levelPose.HasValue)
+            {
+                return;
+            }
+
+            _markerTargetPose = levelPose.Value;
+            _hasMarkerTarget = true;
+            _markerLastSeenTime = Time.unscaledTime;
+
+            if (_lockedViaMarker && !_isLocking && Time.unscaledTime >= _nextMarkerReanchorTime)
+            {
+                Pose corrected = ApplyUserYaw(_markerTargetPose);
+                Vector3 anchorPos = _anchor != null ? _anchor.transform.position : BattlefieldPose.position;
+                Quaternion anchorRot = _anchor != null
+                    ? ApplyUserYaw(ToLevelPose(new Pose(anchorPos, _anchor.transform.rotation), _anchor.transform.rotation)).rotation
+                    : BattlefieldPose.rotation;
+
+                float driftPos = Vector3.Distance(anchorPos, corrected.position);
+                float driftAng = Quaternion.Angle(anchorRot, corrected.rotation);
+                if (driftPos > 0.015f || driftAng > 1.5f)
+                {
+                    _nextMarkerReanchorTime = Time.unscaledTime + 1.25f;
+                    _ = RefreshAnchorAtPoseAsync(corrected);
+                }
             }
         }
 
@@ -621,20 +879,233 @@ namespace Lanefront.AR
             return new Pose(raw.position, Quaternion.LookRotation(fwd.normalized, Vector3.up));
         }
 
-        static bool ShouldApplyAnchorUpdate(Pose current, Pose next)
+        void FilterAndApplyPose(Pose targetPose)
         {
-            Vector3 delta = next.position - current.position;
+            Vector3 delta = targetPose.position - BattlefieldPose.position;
             float horizDist = new Vector2(delta.x, delta.z).magnitude;
             float vertDist = Mathf.Abs(delta.y);
-            float ang = Quaternion.Angle(current.rotation, next.rotation);
+            float ang = Quaternion.Angle(BattlefieldPose.rotation, targetPose.rotation);
 
-            // Filter sub-millimeter ARCore jitter AND discard anomalous relocalization teleports (> 30cm / 18 deg in one frame).
-            if (horizDist > 0.30f || vertDist > 0.15f || ang > 18f)
+            // Micro-jitter deadzone: keep board completely rock-steady when camera is held still.
+            if (horizDist < 0.0018f && vertDist < 0.0015f && ang < 0.25f)
             {
-                return false;
+                _pendingJumpFrames = 0;
+                return;
             }
 
-            return horizDist > 0.004f || vertDist > 0.003f || ang > 0.6f;
+            // Large jump guard: ignore 1-frame tracking spikes, but converge cleanly if sustained across 3 frames (genuine loop closure).
+            if (horizDist > 0.35f || vertDist > 0.20f || ang > 22f)
+            {
+                if (_pendingJumpFrames == 0 || Vector3.Distance(_pendingJumpPose.position, targetPose.position) > 0.08f)
+                {
+                    _pendingJumpPose = targetPose;
+                    _pendingJumpFrames = 1;
+                    return;
+                }
+
+                _pendingJumpFrames++;
+                if (_pendingJumpFrames < 3)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                _pendingJumpFrames = 0;
+            }
+
+            float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0.001f, 0.05f);
+            float rate = (_pendingJumpFrames >= 3 || horizDist > 0.08f) ? 14f : 10f;
+            float t = 1f - Mathf.Exp(-rate * dt);
+
+            BattlefieldPose = new Pose(
+                Vector3.Lerp(BattlefieldPose.position, targetPose.position, t),
+                Quaternion.Slerp(BattlefieldPose.rotation, targetPose.rotation, t));
+        }
+
+        void UpdateAnchoredPlaneElevation()
+        {
+            while (_anchoredPlane != null && _anchoredPlane.subsumedBy != null)
+            {
+                _anchoredPlane = _anchoredPlane.subsumedBy;
+            }
+        }
+
+        Pose ConstrainPoseToAnchoredPlane(Pose pose)
+        {
+            if (_anchoredPlane == null || _anchoredPlane.trackingState != TrackingState.Tracking)
+            {
+                return pose;
+            }
+
+            Vector2 offsetXZ = new Vector2(pose.position.x - _anchoredPlane.center.x, pose.position.z - _anchoredPlane.center.z);
+            float maxExtent = Mathf.Max(_anchoredPlane.extents.x, _anchoredPlane.extents.y) + 0.35f;
+            if (offsetXZ.magnitude <= maxExtent && Mathf.Abs(pose.position.y - _anchoredPlane.center.y) < 0.12f)
+            {
+                pose.position.y = Mathf.Lerp(pose.position.y, _anchoredPlane.center.y, 0.35f);
+            }
+
+            return pose;
+        }
+
+        ARPlane ResolveRootPlane(ARPlane plane)
+        {
+            while (plane != null && plane.subsumedBy != null)
+            {
+                plane = plane.subsumedBy;
+            }
+
+            return plane;
+        }
+
+        ARPlane FindBestHorizontalPlaneNear(Vector3 pos, float maxVerticalDelta)
+        {
+            if (_planeManager == null)
+            {
+                return null;
+            }
+
+            ARPlane best = null;
+            float bestScore = float.MaxValue;
+            foreach (ARPlane candidate in _planeManager.trackables)
+            {
+                ARPlane plane = ResolveRootPlane(candidate);
+                if (plane == null || plane.alignment != PlaneAlignment.HorizontalUp ||
+                    plane.trackingState != TrackingState.Tracking)
+                {
+                    continue;
+                }
+
+                float vDiff = Mathf.Abs(plane.center.y - pos.y);
+                float area = plane.size.x * plane.size.y;
+                if (vDiff > maxVerticalDelta || area < 0.04f)
+                {
+                    continue;
+                }
+
+                float hDist = Vector2.Distance(new Vector2(pos.x, pos.z), new Vector2(plane.center.x, plane.center.z));
+                float maxReach = Mathf.Max(plane.extents.x, plane.extents.y) + 0.35f;
+                if (hDist > maxReach)
+                {
+                    continue;
+                }
+
+                float score = hDist - Mathf.Min(area, 2.0f) * 0.15f;
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    best = plane;
+                }
+            }
+
+            return best;
+        }
+
+        ARPlane FindBestHorizontalPlaneForCamera()
+        {
+            if (_planeManager == null)
+            {
+                return null;
+            }
+
+            ARPlane best = null;
+            float bestScore = float.MinValue;
+            Vector3 camPos = _arCamera != null ? _arCamera.transform.position : Vector3.zero;
+            Vector3 camFwd = _arCamera != null ? Vector3.ProjectOnPlane(_arCamera.transform.forward, Vector3.up).normalized : Vector3.forward;
+
+            foreach (ARPlane candidate in _planeManager.trackables)
+            {
+                ARPlane plane = ResolveRootPlane(candidate);
+                if (plane == null || plane.alignment != PlaneAlignment.HorizontalUp ||
+                    plane.trackingState != TrackingState.Tracking)
+                {
+                    continue;
+                }
+
+                float area = plane.size.x * plane.size.y;
+                if (area < 0.03f)
+                {
+                    continue;
+                }
+
+                Vector3 toPlane = plane.center - camPos;
+                float dist = toPlane.magnitude;
+                float forwardAlign = dist > 0.05f ? Vector3.Dot(Vector3.ProjectOnPlane(toPlane, Vector3.up).normalized, camFwd) : 1f;
+                float score = Mathf.Min(area, 2.5f) * 1.4f + forwardAlign * 0.6f - dist * 0.25f;
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = plane;
+                }
+            }
+
+            return best;
+        }
+
+        void TryUpgradeFloatingPoseToPlane()
+        {
+            ARPlane plane = FindBestHorizontalPlaneNear(BattlefieldPose.position, 0.45f);
+            if (plane == null)
+            {
+                return;
+            }
+
+            Pose grounded = BattlefieldPose;
+            grounded.position.y = plane.center.y;
+            _needsPlaneUpgrade = false;
+            _anchoredPlane = plane;
+            _ = RefreshAnchorAtPoseAsync(grounded, plane);
+        }
+
+        async Awaitable RefreshAnchorAtPoseAsync(Pose pose, ARPlane plane = null)
+        {
+            if (_anchorManager == null || _anchorManager.subsystem == null || _isLocking)
+            {
+                return;
+            }
+
+            _isLocking = true;
+            ARAnchor replacement = null;
+
+            if (plane != null)
+            {
+                replacement = _anchorManager.AttachAnchor(plane, pose);
+            }
+            else
+            {
+                var result = await _anchorManager.TryAddAnchorAsync(pose);
+                if (result.status.IsSuccess())
+                {
+                    replacement = result.value;
+                }
+            }
+
+            if (this != null && isActiveAndEnabled && State == OriginState.Locked && replacement != null)
+            {
+                ARAnchor previous = _anchor;
+                _anchor = replacement;
+                if (plane != null)
+                {
+                    _anchoredPlane = plane;
+                }
+
+                if (previous != null && previous != replacement)
+                {
+                    if (!_anchorManager.TryRemoveAnchor(previous))
+                    {
+                        Destroy(previous.gameObject);
+                    }
+                }
+            }
+            else if (replacement != null)
+            {
+                if (!_anchorManager.TryRemoveAnchor(replacement))
+                {
+                    Destroy(replacement.gameObject);
+                }
+            }
+
+            _isLocking = false;
         }
 
         async Awaitable TryUpgradeDirectPoseToAnchorAsync(Pose pose)
@@ -656,13 +1127,14 @@ namespace Lanefront.AR
         {
             _isLocking = true;
             pose = ToLevelPose(pose, pose.rotation);
+            hitPlane = ResolveRootPlane(hitPlane);
 
             if (hitPlane != null && _anchorManager != null)
             {
                 ARAnchor planeAnchor = _anchorManager.AttachAnchor(hitPlane, pose);
                 if (planeAnchor != null)
                 {
-                    ApplyLockedPose(pose, planeAnchor, viaMarker);
+                    ApplyLockedPose(pose, planeAnchor, viaMarker, hitPlane);
                     _isLocking = false;
                     return;
                 }
@@ -670,7 +1142,7 @@ namespace Lanefront.AR
 
             if (_anchorManager == null || _anchorManager.subsystem == null)
             {
-                ApplyLockedPose(pose, null, viaMarker);
+                ApplyLockedPose(pose, null, viaMarker, hitPlane);
                 _isLocking = false;
                 return;
             }
@@ -684,44 +1156,78 @@ namespace Lanefront.AR
 
             if (result.status.IsSuccess() && result.value != null)
             {
-                ApplyLockedPose(pose, result.value, viaMarker);
+                ApplyLockedPose(pose, result.value, viaMarker, hitPlane);
             }
             else
             {
                 Log.Warn(Tag, "TryAddAnchorAsync failed; keeping stabilized direct pose and retrying.");
                 _nextRetryAnchorTime = Time.unscaledTime + 0.75f;
-                ApplyLockedPose(pose, null, viaMarker);
+                ApplyLockedPose(pose, null, viaMarker, hitPlane);
             }
 
             _isLocking = false;
         }
 
-        void ApplyLockedPose(Pose pose, ARAnchor anchor, bool viaMarker)
+        void ApplyLockedPose(Pose pose, ARAnchor anchor, bool viaMarker, ARPlane anchoredPlane = null)
         {
             _anchor = anchor;
+            _anchoredPlane = anchoredPlane;
             _lockedViaMarker = viaMarker;
+            _needsPlaneUpgrade = !viaMarker && anchoredPlane == null;
+            _pendingJumpFrames = 0;
             BattlefieldPose = pose;
             SetPlanesActive(false);
 
             SetState(OriginState.Locked);
             SetStatus(viaMarker ? "Locked on Battle Mat" : "Arena anchored on table");
-            Log.Info(Tag, $"Locked origin ({(viaMarker ? "BattleMat" : "Plane")}) at {pose.position}");
+            Log.Info(Tag, $"Locked origin ({(viaMarker ? "BattleMat" : (anchoredPlane != null ? "Plane" : "Point"))}) at {pose.position}");
         }
 
-        void SetPlanesActive(bool active)
+        void SetPlanesActive(bool visible)
         {
+            _planeVisualsVisible = visible;
             if (_planeManager == null)
             {
                 return;
             }
 
-            _planeManager.enabled = active;
+            // Keep ARPlaneManager enabled even when locked so ARCore continues refining plane anchors & preventing drift!
+            _planeManager.enabled = true;
             foreach (ARPlane plane in _planeManager.trackables)
             {
                 if (plane != null)
                 {
-                    plane.gameObject.SetActive(active);
+                    ApplyPlaneVisualState(plane, visible);
                 }
+            }
+        }
+
+        static void ApplyPlaneVisualState(ARPlane plane, bool visible)
+        {
+            ARPlaneMeshVisualizer meshViz = plane.GetComponent<ARPlaneMeshVisualizer>();
+            if (meshViz != null)
+            {
+                meshViz.enabled = visible;
+            }
+
+            MeshRenderer mr = plane.GetComponent<MeshRenderer>();
+            if (mr != null)
+            {
+                mr.enabled = visible;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = false;
+            }
+
+            LineRenderer lr = plane.GetComponent<LineRenderer>();
+            if (lr != null)
+            {
+                lr.enabled = visible;
+            }
+
+            MeshCollider mc = plane.GetComponent<MeshCollider>();
+            if (mc != null)
+            {
+                mc.enabled = visible;
             }
         }
 

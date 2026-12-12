@@ -366,6 +366,10 @@ namespace Lanefront.UI
         public void SetNextCardIcon(Image nextIcon)
         {
             _nextCardIcon = nextIcon;
+            if (_nextCardIcon != null)
+            {
+                _nextCardIcon.preserveAspect = true;
+            }
         }
 
         /// <summary>Assigns optional AR camera controls built by M3ProjectSetup for Match_AR.</summary>
@@ -450,6 +454,13 @@ namespace Lanefront.UI
 
             RefreshTorchVisual(_torchController != null && _torchController.IsTorchOn);
             RefreshArSettingsLabels();
+
+            if (_arScanStatusLabel != null)
+            {
+                _arScanStatusLabel.raycastTarget = false;
+                Image cardBg = _arScanStatusLabel.transform.parent != null ? _arScanStatusLabel.transform.parent.GetComponent<Image>() : null;
+                if (cardBg != null) cardBg.raycastTarget = false;
+            }
         }
 
         /// <summary>Updates AR placement scan overlay, prompt, and fallback button visibility cleanly.</summary>
@@ -479,6 +490,11 @@ namespace Lanefront.UI
             if (_arPlaceTableButton != null)
             {
                 _arPlaceTableButton.gameObject.SetActive(showScan && showPlaceOnTableButton);
+                TMP_Text btnText = _arPlaceTableButton.GetComponentInChildren<TMP_Text>(true);
+                if (btnText != null)
+                {
+                    btnText.text = "PLACE ARENA HERE";
+                }
             }
         }
 
@@ -1438,10 +1454,10 @@ namespace Lanefront.UI
 
         void HandlePlaceOnTableClicked()
         {
-            if (_surfacePlacer != null && !_surfacePlacer.TryAutoPlaceOnDetectedPlane())
+            if (_surfacePlacer != null && !_surfacePlacer.TryConfirmSelectedArea())
             {
                 PlaySfx(UiSfxType.CardReject);
-                ShowToast("Move phone slowly to detect a flat table");
+                ShowToast("Move phone slowly to detect a flat table or floor");
             }
             else
             {

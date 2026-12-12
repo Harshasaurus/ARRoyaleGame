@@ -29,6 +29,7 @@ namespace Lanefront.App.Editor
             public Sprite DockTabActive;
             public Sprite ButtonGold;
             public Sprite ButtonBlue;
+            public Sprite ButtonGreen;
             public Sprite ButtonNavy;
             public Sprite ButtonBronze;
             public Sprite ButtonRed;
@@ -37,6 +38,7 @@ namespace Lanefront.App.Editor
             public Sprite CardFrame;
             public Sprite BarFill;
             public Sprite ElixirOrb;
+            public Sprite RoyalCrest;
             public Sprite ArenaDiorama;
             public Sprite IconShield;
             public Sprite IconSwords;
@@ -67,41 +69,44 @@ namespace Lanefront.App.Editor
                 CitadelBackdrop = LoadMenuIconOrFallback($"{UiArtDir}/UiCitadelBackdrop.png", null),
                 RadialSpotlight = WriteAndImportRadialSpotlight($"{UiArtDir}/UiRadialSpotlight.png"),
                 PanelNavy = WriteAndImport9Slice($"{UiArtDir}/UiPanelNavy.png", 128, 128, 22f, 32,
-                    Hex("#2C486C"), Hex("#1E3350"), Hex("#14243B"), Hex("#0C1524"), Hex("#8BB9F0"), 0.40f, bottomLipHeight: 4f, Hex("#0F1B2E"), borderPx: 3.4f),
+                    Hex("#254B88"), Hex("#1B3867"), Hex("#11223E"), Hex("#0C1320"), Hex("#82B8FF"), 0.34f, bottomLipHeight: 5f, Hex("#081222"), borderPx: 3.4f),
                 PanelDark = WriteAndImport9Slice($"{UiArtDir}/UiPanelDark.png", 128, 128, 18f, 28,
-                    Hex("#182538"), Hex("#111B2B"), Hex("#0B1320"), Hex("#060A12"), Hex("#4B6D9A"), 0.28f, bottomLipHeight: 0f, Hex("#060A12"), borderPx: 3.0f),
+                    Hex("#162848"), Hex("#101D34"), Hex("#0C1424"), Hex("#080E18"), Hex("#4A74B8"), 0.24f, bottomLipHeight: 0f, Hex("#080E18"), borderPx: 3.0f),
                 PlaqueIron = WriteAndImportIronPlaque($"{UiArtDir}/UiPlaqueIron.png"),
                 WoodFrame = WriteAndImportWoodFrame($"{UiArtDir}/UiWoodFrame.png"),
                 ParchmentCard = WriteAndImport9Slice($"{UiArtDir}/UiParchmentCard.png", 128, 128, 20f, 30,
-                    Hex("#FFFDF4"), Hex("#F4E5C3"), Hex("#DFC38D"), Hex("#161B26"), Color.white, 0.85f, bottomLipHeight: 9f, Hex("#9C7A3C"), borderPx: 3.4f),
+                    Hex("#FBF5E8"), Hex("#F3EAD8"), Hex("#DFCFAC"), Hex("#0C1320"), Color.white, 0.78f, bottomLipHeight: 9f, Hex("#CBBBA0"), borderPx: 3.4f),
                 FeatureCard = WriteAndImport9Slice($"{UiArtDir}/UiFeatureCard.png", 128, 128, 18f, 26,
-                    Hex("#FFFDF4"), Hex("#F4E5C3"), Hex("#DFC38D"), Hex("#161B26"), Color.white, 0.80f, bottomLipHeight: 9f, Hex("#9C7A3C"), borderPx: 3.2f),
+                    Hex("#FBF5E8"), Hex("#F3EAD8"), Hex("#DFCFAC"), Hex("#0C1320"), Color.white, 0.76f, bottomLipHeight: 9f, Hex("#CBBBA0"), borderPx: 3.2f),
                 RibbonGold = WriteAndImport9Slice($"{UiArtDir}/UiRibbonGold.png", 128, 128, 18f, 28,
-                    Hex("#523618"), Hex("#3E2811"), Hex("#2B1B0C"), Hex("#F7BC38"), Hex("#FFE89E"), 0.28f, bottomLipHeight: 0f, Hex("#F7BC38"), borderPx: 3.6f),
-                RibbonBanner = WriteAndImport9Slice($"{UiArtDir}/UiRibbonBanner.png", 128, 64, 10f, 18,
-                    Hex("#364D73"), Hex("#243554"), Hex("#17233B"), Hex("#D69E36"), Hex("#A8C9FF"), 0.30f, bottomLipHeight: 3f, Hex("#101A2C"), borderPx: 2.8f),
-                DockBar = WriteAndImport9Slice($"{UiArtDir}/UiDockBar.png", 64, 64, 0f, 8,
-                    Hex("#304763"), Hex("#273B54"), Hex("#1E2F45"), Hex("#0C1524"), Hex("#5A7EA8"), 0.28f, bottomLipHeight: 0f, Hex("#0C1524"), borderPx: 2.0f),
+                    Hex("#5A3A18"), Hex("#442A10"), Hex("#2F1B09"), Hex("#F59E0B"), Hex("#FFE47A"), 0.30f, bottomLipHeight: 0f, Hex("#F59E0B"), borderPx: 3.6f),
+                RibbonBanner = WriteAndImport9Slice($"{UiArtDir}/UiRibbonBanner.png", 128, 64, 14f, 20,
+                    Hex("#3264B5"), Hex("#23498C"), Hex("#1B3B73"), Hex("#0C1320"), Hex("#9CC8FF"), 0.34f, bottomLipHeight: 4f, Hex("#0B1B38"), borderPx: 3.2f),
+                DockBar = WriteAndImport9Slice($"{UiArtDir}/UiDockBar.png", 64, 64, 16f, 20,
+                    Hex("#1E3B6B"), Hex("#17305A"), Hex("#112344"), Hex("#0C1320"), Hex("#6EA2FF"), 0.28f, bottomLipHeight: 4f, Hex("#091324"), borderPx: 3.0f),
                 DockTabActive = WriteAndImport9Slice($"{UiArtDir}/UiDockTabActive.png", 128, 128, 18f, 26,
-                    Hex("#5278A6"), Hex("#43638B"), Hex("#334E70"), Hex("#0C1524"), Hex("#8CC2FF"), 0.75f, bottomLipHeight: 0f, Hex("#0C1524"), borderPx: 2.8f),
+                    Hex("#4480D8"), Hex("#2E64B5"), Hex("#1F4D99"), Hex("#0C1320"), Hex("#A8D6FF"), 0.65f, bottomLipHeight: 3f, Hex("#0B1B38"), borderPx: 3.0f),
                 ButtonGold = WriteAndImport9Slice($"{UiArtDir}/UiButtonGold.png", 128, 128, 22f, 36,
-                    Hex("#FFE85C"), Hex("#FFB70F"), Hex("#EB8900"), Hex("#16120B"), Hex("#FFFDF0"), 0.88f, bottomLipHeight: 11f, Hex("#8E4B00"), borderPx: 3.6f),
+                    Hex("#FFD94A"), Hex("#FFB012"), Hex("#F59E0B"), Hex("#0C1320"), Hex("#FFFDF2"), 0.65f, bottomLipHeight: 11f, Hex("#9F5803"), borderPx: 3.6f),
                 ButtonBlue = WriteAndImport9Slice($"{UiArtDir}/UiButtonBlue.png", 128, 128, 22f, 36,
-                    Hex("#63D1FF"), Hex("#1CA3FF"), Hex("#0C72D8"), Hex("#0C1628"), Hex("#D9F6FF"), 0.84f, bottomLipHeight: 11f, Hex("#063A7A"), borderPx: 3.6f),
+                    Hex("#4AC3FF"), Hex("#2592F5"), Hex("#1978E5"), Hex("#0C1320"), Hex("#DCF5FF"), 0.62f, bottomLipHeight: 11f, Hex("#0D448A"), borderPx: 3.6f),
+                ButtonGreen = WriteAndImport9Slice($"{UiArtDir}/UiButtonGreen.png", 128, 128, 22f, 36,
+                    Hex("#5BE35B"), Hex("#35C43A"), Hex("#24A92D"), Hex("#0C1320"), Hex("#E2FFE2"), 0.62f, bottomLipHeight: 10f, Hex("#126119"), borderPx: 3.4f),
                 ButtonNavy = WriteAndImport9Slice($"{UiArtDir}/UiButtonNavy.png", 128, 128, 20f, 32,
-                    Hex("#446087"), Hex("#2E4466"), Hex("#1E2E47"), Hex("#0C1422"), Hex("#A8CCFF"), 0.48f, bottomLipHeight: 9f, Hex("#0B1320"), borderPx: 3.2f),
+                    Hex("#345FA8"), Hex("#264883"), Hex("#1B3766"), Hex("#0C1320"), Hex("#9EC7FF"), 0.42f, bottomLipHeight: 9f, Hex("#0C1A33"), borderPx: 3.2f),
                 ButtonBronze = WriteAndImport9Slice($"{UiArtDir}/UiButtonBronze.png", 128, 128, 22f, 34,
-                    Hex("#D89D59"), Hex("#B07639"), Hex("#835121"), Hex("#17100A"), Hex("#FFF0C9"), 0.65f, bottomLipHeight: 10f, Hex("#4C2B0E"), borderPx: 3.4f),
+                    Hex("#D89D59"), Hex("#B07639"), Hex("#835121"), Hex("#0C1320"), Hex("#FFF0C9"), 0.60f, bottomLipHeight: 10f, Hex("#4C2B0E"), borderPx: 3.4f),
                 ButtonRed = WriteAndImport9Slice($"{UiArtDir}/UiButtonRed.png", 128, 128, 22f, 36,
-                    Hex("#FF7B73"), Hex("#E8453C"), Hex("#C72C24"), Hex("#141B29"), Hex("#FFD4D1"), 0.72f, bottomLipHeight: 10f, Hex("#7A1914"), borderPx: 3.2f),
+                    Hex("#FF6B6B"), Hex("#E84040"), Hex("#DC2626"), Hex("#0C1320"), Hex("#FFD4D1"), 0.62f, bottomLipHeight: 10f, Hex("#7F1D1D"), borderPx: 3.4f),
                 BadgeCrimson = WriteAndImport9Slice($"{UiArtDir}/UiBadgeCrimson.png", 96, 64, 18f, 20,
-                    Hex("#FF665E"), Hex("#DC2B24"), Hex("#9C1410"), Hex("#180A0A"), Hex("#FFD4D1"), 0.60f, bottomLipHeight: 3f, Hex("#6B0C09"), borderPx: 2.8f),
+                    Hex("#FF5E5E"), Hex("#DC2626"), Hex("#A81515"), Hex("#0C1320"), Hex("#FFD4D1"), 0.52f, bottomLipHeight: 3f, Hex("#6B0C09"), borderPx: 2.8f),
                 SpeechBubble = WriteAndImportSpeechBubble($"{UiArtDir}/UiSpeechBubble.png"),
                 CardFrame = WriteAndImport9Slice($"{UiArtDir}/UiCardFrame.png", 128, 128, 18f, 28,
-                    Hex("#FFFDF5"), Hex("#F6ECD2"), Hex("#E7D0A3"), Hex("#161B26"), Color.white, 0.90f, bottomLipHeight: 9f, Hex("#A88D56"), borderPx: 3.4f),
+                    Hex("#FBF5E8"), Hex("#F3EAD8"), Hex("#DECBA8"), Hex("#0C1320"), Color.white, 0.80f, bottomLipHeight: 9f, Hex("#CBBBA0"), borderPx: 3.4f),
                 BarFill = WriteAndImport9Slice($"{UiArtDir}/UiBarFill.png", 64, 64, 12f, 16,
-                    Color.white, new Color(0.93f, 0.93f, 0.93f, 1f), new Color(0.72f, 0.72f, 0.72f, 1f), new Color(0f, 0f, 0f, 0.28f), Color.white, 0.60f, bottomLipHeight: 0f, Color.white, borderPx: 2.0f),
-                ElixirOrb = WriteAndImportElixirOrb($"{UiArtDir}/UiElixirOrb.png"),
+                    Color.white, new Color(0.93f, 0.93f, 0.93f, 1f), new Color(0.76f, 0.76f, 0.76f, 1f), new Color(0f, 0f, 0f, 0.28f), Color.white, 0.55f, bottomLipHeight: 0f, Color.white, borderPx: 2.0f),
+                ElixirOrb = LoadMenuIconOrFallback($"{UiArtDir}/ClashElixirDrop.png", null) ?? WriteAndImportElixirOrb($"{UiArtDir}/UiElixirOrb.png"),
+                RoyalCrest = LoadMenuIconOrFallback($"{UiArtDir}/ClashRoyalCrest.png", null),
                 ArenaDiorama = LoadMenuIconOrFallback($"{UiArtDir}/UiArenaDiorama.png", null) ?? WriteAndImportArenaDiorama($"{UiArtDir}/UiArenaDiorama.png"),
                 IconShield = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconCrest.png", null) ?? WriteAndImportVectorIcon($"{UiArtDir}/UiIconShield.png", 0),
                 IconSwords = LoadMenuIconOrFallback($"{UiArtDir}/MenuIconSwords.png", null) ?? WriteAndImportVectorIcon($"{UiArtDir}/UiIconSwords.png", 1),

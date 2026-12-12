@@ -101,10 +101,10 @@ namespace Lanefront.App.Editor
                 hideFlags = HideFlags.HideAndDontSave
             };
 
-            // Tile Top-Left: Multiplayer CTA press-squish + 8-Card Deck hover lift
+            // Tile Top-Left: 2P Wi-Fi tab press + Cards tab hover lift
             PreparePreviewScene("Assets/_Project/Scenes/MainMenu.unity", false, out Camera cam, out Canvas canvas);
-            ApplyPressedVisual(canvas.transform.Find("RightActionColumn/MultiplayerButton"));
-            ApplyHoveredCardVisual(canvas.transform.Find("RightActionColumn/DeckFeatureCard"));
+            ApplyPressedVisual(canvas.transform.Find("SafeAreaRoot/BottomDockBar/MultiplayerButton"));
+            ApplyHoveredCardVisual(canvas.transform.Find("SafeAreaRoot/BottomDockBar/DeckFeatureCard"));
             ForceUpdateAllTmpMeshes(canvas);
             BlitTileAndDestroy(collage, 0, tileH, RenderCameraToTexture2D(cam, tileW, tileH));
 
@@ -117,7 +117,7 @@ namespace Lanefront.App.Editor
 
             // Tile Bottom-Left: Match_Flat active CardSlot lift & selection ring
             PreparePreviewScene("Assets/_Project/Scenes/Match_Flat.unity", false, out cam, out canvas);
-            Transform card0 = canvas.transform.Find("BottomEdgeBar/HandDockSection/CardSlot_0");
+            Transform card0 = canvas.transform.Find("SafeAreaRoot/BottomEdgeBar/HandDockSection/CardSlot_0");
             if (card0 != null)
             {
                 RectTransform rt = card0.GetComponent<RectTransform>();
@@ -186,8 +186,8 @@ namespace Lanefront.App.Editor
             {
                 if (showScanOverlay)
                 {
-                    Transform top = canvas.transform.Find("TopEdgeBar");
-                    Transform bot = canvas.transform.Find("BottomEdgeBar");
+                    Transform top = canvas.transform.Find("SafeAreaRoot/TopEdgeBar") ?? canvas.transform.Find("TopEdgeBar");
+                    Transform bot = canvas.transform.Find("SafeAreaRoot/BottomEdgeBar") ?? canvas.transform.Find("BottomEdgeBar");
                     Transform scan = canvas.transform.Find("ArScanOverlay");
                     if (top != null) top.gameObject.SetActive(false);
                     if (bot != null) bot.gameObject.SetActive(false);
@@ -265,7 +265,19 @@ namespace Lanefront.App.Editor
             rt.localScale = new Vector3(0.92f, 0.92f, 1f);
             rt.anchoredPosition += new Vector2(0f, -5f);
             Image img = target.GetComponent<Image>();
-            if (img != null) img.color = new Color(0.92f, 0.92f, 0.92f, 1f);
+            if (img != null)
+            {
+                if (img.sprite == null && img.color.a < 0.05f && M2ProjectSetup.Skin?.DockTabActive != null)
+                {
+                    img.sprite = M2ProjectSetup.Skin.DockTabActive;
+                    img.type = Image.Type.Sliced;
+                    img.color = new Color(0.88f, 0.94f, 1f, 0.9f);
+                }
+                else if (img.color.a >= 0.05f)
+                {
+                    img.color = new Color(0.92f, 0.92f, 0.92f, 1f);
+                }
+            }
         }
 
         static void ApplyHoveredCardVisual(Transform target)
@@ -275,7 +287,19 @@ namespace Lanefront.App.Editor
             rt.localScale = new Vector3(1.06f, 1.06f, 1f);
             rt.anchoredPosition += new Vector2(0f, 6f);
             Image img = target.GetComponent<Image>();
-            if (img != null) img.color = new Color(1.0f, 0.96f, 0.76f, 1f);
+            if (img != null)
+            {
+                if (img.sprite == null && img.color.a < 0.05f && M2ProjectSetup.Skin?.DockTabActive != null)
+                {
+                    img.sprite = M2ProjectSetup.Skin.DockTabActive;
+                    img.type = Image.Type.Sliced;
+                    img.color = new Color(1.0f, 0.95f, 0.72f, 0.95f);
+                }
+                else if (img.color.a >= 0.05f)
+                {
+                    img.color = new Color(1.0f, 0.96f, 0.76f, 1f);
+                }
+            }
         }
 
         static void BlitTileAndDestroy(Texture2D dest, int destX, int destY, Texture2D src)
@@ -326,15 +350,30 @@ namespace Lanefront.App.Editor
 
             Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
-            // Directional light driven dynamically by ARLightEstimationDriver
+            // Directional light driven dynamically by ARLightEstimationDriver + crisp tabletop bounce fill light
             var lightGo = new GameObject("Directional Light");
             var light = lightGo.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.color = new Color(1f, 0.96f, 0.90f);
-            light.intensity = 1.1f;
+            light.color = new Color(1f, 0.97f, 0.92f);
+            light.intensity = 1.45f;
             light.shadows = LightShadows.Hard;
-            lightGo.transform.rotation = Quaternion.Euler(48f, -28f, 0f);
+            lightGo.transform.rotation = Quaternion.Euler(52f, -28f, 0f);
             lightGo.AddComponent<UniversalAdditionalLightData>();
+
+            var fillLightGo = new GameObject("Fill Light");
+            var fillLight = fillLightGo.AddComponent<Light>();
+            fillLight.type = LightType.Directional;
+            fillLight.color = new Color(0.84f, 0.90f, 1f);
+            fillLight.intensity = 0.50f;
+            fillLight.shadows = LightShadows.None;
+            fillLightGo.transform.rotation = Quaternion.Euler(38f, 148f, 0f);
+            fillLightGo.AddComponent<UniversalAdditionalLightData>();
+
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientIntensity = 1.0f;
+            RenderSettings.ambientSkyColor = new Color(0.86f, 0.90f, 0.96f);
+            RenderSettings.ambientEquatorColor = new Color(0.68f, 0.72f, 0.78f);
+            RenderSettings.ambientGroundColor = new Color(0.44f, 0.42f, 0.40f);
 
             var arSessionGo = new GameObject("AR Session", typeof(ARSession), typeof(ARInputManager));
 
@@ -361,6 +400,8 @@ namespace Lanefront.App.Editor
             camera.farClipPlane = 12f;
 
             var tpd = camGo.GetComponent<TrackedPoseDriver>();
+            tpd.trackingType = TrackedPoseDriver.TrackingType.RotationAndPosition;
+            tpd.updateType = TrackedPoseDriver.UpdateType.UpdateAndBeforeRender;
             var posAction = new InputAction("Position", binding: "<XRHMD>/centerEyePosition", expectedControlType: "Vector3");
             posAction.AddBinding("<HandheldARInputDevice>/devicePosition");
             var rotAction = new InputAction("Rotation", binding: "<XRHMD>/centerEyeRotation", expectedControlType: "Quaternion");
@@ -373,8 +414,10 @@ namespace Lanefront.App.Editor
             xrOrigin.Camera = camera;
 
             var arCamMgr = camGo.GetComponent<ARCameraManager>();
+            arCamMgr.autoFocusRequested = true;
             var occlusionMgr = camGo.GetComponent<AROcclusionManager>();
-            occlusionMgr.requestedEnvironmentDepthMode = EnvironmentDepthMode.Fastest;
+            occlusionMgr.requestedEnvironmentDepthMode = EnvironmentDepthMode.Disabled;
+            occlusionMgr.requestedOcclusionPreferenceMode = OcclusionPreferenceMode.NoOcclusion;
             occlusionMgr.requestedHumanStencilMode = HumanSegmentationStencilMode.Disabled;
             occlusionMgr.requestedHumanDepthMode = HumanSegmentationDepthMode.Disabled;
 
@@ -440,17 +483,17 @@ namespace Lanefront.App.Editor
         {
             ClashUiSkinGenerator.UiSkinPack skin = M2ProjectSetup.Skin;
             Transform root = hudView.transform;
-            Transform topBar = root.Find("TopEdgeBar");
+            Transform topBar = root.Find("SafeAreaRoot/TopEdgeBar") ?? root.Find("TopEdgeBar");
             Transform pauseOverlay = root.Find("PauseOverlay");
             Transform pauseBox = pauseOverlay != null ? pauseOverlay.Find("PauseBox") : null;
 
             Button reanchorBtn = M2ProjectSetup.CreateClashButton(
                 "ReanchorButton", topBar, "MAT", skin.ButtonBronze ?? skin.ButtonNavy, Color.white, 20f, font);
-            M2ProjectSetup.SetAnchorPosSize(reanchorBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(-216f, 0f), new Vector2(76f, 72f));
+            M2ProjectSetup.SetAnchorPosSize(reanchorBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(-422f, 0f), new Vector2(78f, 70f));
 
             Button torchBtn = M2ProjectSetup.CreateClashButton(
                 "FlashlightButton", topBar, "TORCH", skin.ButtonBronze ?? skin.ButtonNavy, Color.white, 17f, font);
-            M2ProjectSetup.SetAnchorPosSize(torchBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(-310f, 0f), new Vector2(96f, 72f));
+            M2ProjectSetup.SetAnchorPosSize(torchBtn.GetComponent<RectTransform>(), new Vector2(1f, 0.5f), new Vector2(-518f, 0f), new Vector2(96f, 70f));
             Image torchBg = torchBtn.GetComponent<Image>();
             TMP_Text torchLbl = torchBtn.GetComponentInChildren<TMP_Text>();
 
@@ -516,15 +559,17 @@ namespace Lanefront.App.Editor
             M2ProjectSetup.SetAnchorPosSize(torchIconGo.GetComponent<RectTransform>(), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(46f, 46f));
 
             Button placeTableBtn = M2ProjectSetup.CreateAnimatedButton(
-                "PlaceOnTableButton", scanRt, "PLACE ARENA ON TABLE", skin.ButtonGold, Color.white, 24f, font, skin.MediumFontMat, UiAnimPreset.PrimaryCtaPulse);
+                "PlaceOnTableButton", scanRt, "PLACE ARENA HERE", skin.ButtonGold, Color.white, 24f, font, skin.MediumFontMat, UiAnimPreset.PrimaryCtaPulse);
             M2ProjectSetup.SetAnchorPosSize(placeTableBtn.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0f, 180f), new Vector2(480f, 76f));
             placeTableBtn.gameObject.SetActive(false);
 
             GameObject statusCard = M2ProjectSetup.CreateBeveledPanel("ArScanStatusCard", scanRt, skin.PanelNavy, new Color(1f, 1f, 1f, 0.94f));
             M2ProjectSetup.SetAnchorPosSize(statusCard.GetComponent<RectTransform>(), new Vector2(0.5f, 0f), new Vector2(0f, 74f), new Vector2(880f, 84f));
+            statusCard.GetComponent<Image>().raycastTarget = false;
             statusCard.AddComponent<UiInteractiveAnimator>().Configure(UiAnimPreset.ModalPopIn);
             TMP_Text scanStatusLbl = M2ProjectSetup.CreateLabel(
-                "ArScanStatusLabel", statusCard.transform, "Aim at the printed Battle Mat on your table (or tap table)", 24f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, skin.MediumFontMat);
+                "ArScanStatusLabel", statusCard.transform, "Tap anywhere on your table or floor to place the shadow arena", 24f, FontStyles.Bold, TextAlignmentOptions.Center, Color.white, font, skin.MediumFontMat);
+            scanStatusLbl.raycastTarget = false;
             M2ProjectSetup.StretchFull(scanStatusLbl.rectTransform);
             scanOverlay.SetActive(false);
 
@@ -611,11 +656,21 @@ namespace Lanefront.App.Editor
             GameObject existing = AssetDatabase.LoadAssetAtPath<GameObject>(PlanePrefabPath);
             if (existing != null)
             {
+                MeshRenderer existingMr = existing.GetComponent<MeshRenderer>();
+                if (existingMr != null && (existingMr.shadowCastingMode != ShadowCastingMode.Off || existingMr.receiveShadows))
+                {
+                    existingMr.shadowCastingMode = ShadowCastingMode.Off;
+                    existingMr.receiveShadows = false;
+                    EditorUtility.SetDirty(existing);
+                }
                 return existing;
             }
 
             var go = new GameObject("DefaultPlaneVisualizer", typeof(ARPlane), typeof(ARPlaneMeshVisualizer), typeof(MeshRenderer), typeof(MeshFilter), typeof(MeshCollider));
-            go.GetComponent<MeshRenderer>().sharedMaterial = planeMat;
+            MeshRenderer mr = go.GetComponent<MeshRenderer>();
+            mr.sharedMaterial = planeMat;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
             GameObject saved = PrefabUtility.SaveAsPrefabAsset(go, PlanePrefabPath);
             UnityEngine.Object.DestroyImmediate(go);
             return saved;

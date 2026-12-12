@@ -77,7 +77,8 @@ namespace Lanefront.Presentation
                 if (enable)
                 {
                     float markerS = Mathf.Clamp(s + baseDir * (i * spacing), 0.05f, mapper.LaneLength - 0.05f);
-                    _markers[i].localPosition = mapper.SimToLocal(lane, markerS, bobY);
+                    float groundH = mapper.SampleGroundHeightForLane(lane, markerS);
+                    _markers[i].localPosition = mapper.SimToLocal(lane, markerS, groundH + bobY);
                     _markers[i].localScale = new Vector3(0.72f * scalePulse, 0.16f, 0.72f * scalePulse);
                     MiniVisualMaterials.SetRendererColor(_renderers[i], _block, _activeColor);
                 }

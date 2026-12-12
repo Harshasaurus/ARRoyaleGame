@@ -188,8 +188,20 @@ namespace Lanefront.Sim.Systems
             }
             else
             {
-                world.TryGetActiveLaneTarget(myOwner, myLane, out float targetPosS, out float targetRadius, out _);
-                float distToEdge = MathF.Abs(targetPosS - myPos) - targetRadius;
+                world.TryGetActiveLaneTarget(myOwner, myLane, out float targetPosS, out float targetRadius, out int sideIdx);
+                float distToEdge;
+                if (sideIdx < 0)
+                {
+                    // Measure true 2D distance to Middle King Castle (x = 0) so troops physically walk inward along the diagonal path before attacking.
+                    world.GetUnit2DPos(myLane, myOwner, myPos, out float ux, out float us);
+                    float ds = targetPosS - us;
+                    distToEdge = MathF.Sqrt(ux * ux + ds * ds) - targetRadius;
+                }
+                else
+                {
+                    distToEdge = MathF.Abs(targetPosS - myPos) - targetRadius;
+                }
+
                 if (distToEdge < 0f)
                 {
                     distToEdge = 0f;

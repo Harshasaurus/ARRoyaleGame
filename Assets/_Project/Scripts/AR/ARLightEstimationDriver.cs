@@ -9,13 +9,18 @@ namespace Lanefront.AR
     {
         [SerializeField] ARCameraManager _cameraManager;
         [SerializeField] Light _directionalLight;
-        [SerializeField] float _minIntensity = 0.45f;
-        [SerializeField] float _maxIntensity = 1.65f;
+        [SerializeField] float _minIntensity = 1.15f;
+        [SerializeField] float _maxIntensity = 1.90f;
         [SerializeField] float _smoothing = 6f;
 
-        float _targetIntensity = 1.1f;
-        Color _targetColor = new Color(1f, 0.96f, 0.90f);
-        Quaternion _targetRotation = Quaternion.Euler(48f, -28f, 0f);
+        static readonly Color BaseSkyAmbient = new Color(0.86f, 0.90f, 0.96f);
+        static readonly Color BaseEquatorAmbient = new Color(0.68f, 0.72f, 0.78f);
+        static readonly Color BaseGroundAmbient = new Color(0.44f, 0.42f, 0.40f);
+
+        float _targetIntensity = 1.45f;
+        float _targetAmbientScale = 1.0f;
+        Color _targetColor = new Color(1f, 0.97f, 0.92f);
+        Quaternion _targetRotation = Quaternion.Euler(52f, -28f, 0f);
         bool _hasLiveEstimate;
 
         /// <summary>Assigns ARCameraManager and directional scene light cleanly from setup scripts.</summary>
@@ -27,13 +32,14 @@ namespace Lanefront.AR
 
         void OnEnable()
         {
+            ApplyAmbientLighting(1.0f);
+
             if (_cameraManager != null)
             {
                 _cameraManager.requestedLightEstimation = LightEstimation.AmbientIntensity
                     | LightEstimation.AmbientColor
                     | LightEstimation.MainLightDirection
-                    | LightEstimation.MainLightIntensity
-                    | LightEstimation.AmbientSphericalHarmonics;
+                    | LightEstimation.MainLightIntensity;
                 _cameraManager.frameReceived += OnCameraFrameReceived;
             }
         }
@@ -57,6 +63,7 @@ namespace Lanefront.AR
             _directionalLight.intensity = Mathf.Lerp(_directionalLight.intensity, _targetIntensity, t);
             _directionalLight.color = Color.Lerp(_directionalLight.color, _targetColor, t);
             _directionalLight.transform.rotation = Quaternion.Slerp(_directionalLight.transform.rotation, _targetRotation, t);
+            ApplyAmbientLighting(_targetAmbientScale);
         }
 
         void OnCameraFrameReceived(ARCameraFrameEventArgs args)
@@ -65,37 +72,41 @@ namespace Lanefront.AR
 
             if (le.mainLightIntensityLumens.HasValue)
             {
-                _targetIntensity = Mathf.Clamp(le.mainLightIntensityLumens.Value / 1000f, _minIntensity, _maxIntensity);
+                float norm = le.mainLightIntensityLumens.Value / 1000f;
+                _targetIntensity = Mathf.Clamp(0.95f + norm * 0.75f, _minIntensity, _maxIntensity);
+                _targetAmbientScale = Mathf.Clamp(0.88f + norm * 0.28f, 0.88f, 1.25f);
                 _hasLiveEstimate = true;
             }
             else if (le.averageBrightness.HasValue)
             {
-                _targetIntensity = Mathf.Clamp(le.averageBrightness.Value * 1.4f, _minIntensity, _maxIntensity);
+                float b = le.averageBrightness.Value;
+                _targetIntensity = Mathf.Clamp(0.95f + b * 1.10f, _minIntensity, _maxIntensity);
+                _targetAmbientScale = Mathf.Clamp(0.88f + b * 0.45f, 0.88f, 1.25f);
                 _hasLiveEstimate = true;
             }
 
             if (le.mainLightColor.HasValue)
             {
-                _targetColor = le.mainLightColor.Value;
+                _targetColor = LiftColorLuminance(le.mainLightColor.Value);
                 _hasLiveEstimate = true;
             }
             else if (le.colorCorrection.HasValue)
             {
-                _targetColor = le.colorCorrection.Value;
+                _targetColor = LiftColorLuminance(le.colorCorrection.Value);
                 _hasLiveEstimate = true;
             }
             else if (le.averageColorTemperature.HasValue)
             {
-                _targetColor = Mathf.CorrelatedColorTemperatureToRGB(le.averageColorTemperature.Value);
+                _targetColor = LiftColorLuminance(Mathf.CorrelatedColorTemperatureToRGB(le.averageColorTemperature.Value));
                 _hasLiveEstimate = true;
             }
 
             if (le.mainLightDirection.HasValue)
             {
                 Vector3 dir = le.mainLightDirection.Value;
-                if (dir.y > -0.25f)
+                if (dir.y > -0.58f)
                 {
-                    dir.y = -0.55f;
+                    dir.y = -0.68f;
                 }
 
                 if (dir.sqrMagnitude > 1e-4f)
@@ -104,12 +115,22 @@ namespace Lanefront.AR
                     _hasLiveEstimate = true;
                 }
             }
+        }
 
-            if (le.ambientSphericalHarmonics.HasValue)
-            {
-                RenderSettings.ambientMode = AmbientMode.Skybox;
-                RenderSettings.ambientProbe = le.ambientSphericalHarmonics.Value;
-            }
+        static Color LiftColorLuminance(Color raw)
+        {
+            float maxCh = Mathf.Max(raw.r, Mathf.Max(raw.g, raw.b));
+            Color normalized = maxCh > 0.05f ? raw / maxCh : Color.white;
+            return Color.Lerp(normalized, new Color(1f, 0.97f, 0.92f), 0.55f);
+        }
+
+        static void ApplyAmbientLighting(float scale)
+        {
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientIntensity = 1.0f;
+            RenderSettings.ambientSkyColor = BaseSkyAmbient * scale;
+            RenderSettings.ambientEquatorColor = BaseEquatorAmbient * scale;
+            RenderSettings.ambientGroundColor = BaseGroundAmbient * scale;
         }
     }
 }

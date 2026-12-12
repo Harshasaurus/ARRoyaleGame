@@ -28,6 +28,14 @@ namespace Lanefront.Presentation
 
         readonly BaseView[] _kingTowers = new BaseView[2];
         readonly BaseView[,] _sideTowers = new BaseView[2, 2];
+        readonly InterpolatedUnitState[] _frameStates = new InterpolatedUnitState[SimConstants.MaxUnits];
+        readonly float[] _framePathX = new float[SimConstants.MaxUnits];
+        readonly float[] _frameLateralSim = new float[SimConstants.MaxUnits];
+        readonly float[] _frameLongSim = new float[SimConstants.MaxUnits];
+        readonly int[] _priorityOrder = new int[SimConstants.MaxUnits];
+        readonly Dictionary<ushort, float> _stickyLateralByUnitId = new Dictionary<ushort, float>(SimConstants.MaxUnits);
+        readonly Dictionary<ushort, float> _stickyLongByUnitId = new Dictionary<ushort, float>(SimConstants.MaxUnits);
+        readonly float _baseRadius;
         MatchAudioController _audio;
         OrbitCameraController _orbitCamera;
 
@@ -51,6 +59,7 @@ namespace Lanefront.Presentation
             BaseView baseB)
         {
             _mapper = mapper;
+            _baseRadius = rules.BaseRadius > 0f ? rules.BaseRadius : 1.0f;
             _kingTowers[0] = baseA;
             _kingTowers[1] = baseB;
 
@@ -140,6 +149,8 @@ namespace Lanefront.Presentation
             }
 
             _activeProjectiles.Clear();
+            _stickyLateralByUnitId.Clear();
+            _stickyLongByUnitId.Clear();
             _effectPool.ResetAll();
         }
 
@@ -150,12 +161,15 @@ namespace Lanefront.Presentation
 
             if (ev.Type == MatchEventType.UnitSpawned)
             {
-                Vector3 spawnPos = _mapper.SimToWorld(ev.Lane, ev.PosS, 0.04f);
+                float groundH = _mapper.SampleGroundHeightForLane(ev.Lane, ev.PosS);
+                Vector3 spawnPos = _mapper.SimToWorld(ev.Lane, ev.PosS, groundH + 0.04f);
                 _effectPool.Spawn(EffectBurstKind.SpawnRing, spawnPos, teamColor, _mapper.RenderScale, 0.85f);
                 _audio?.PlaySfx(MatchSfxType.SpawnPop);
             }
             else if (ev.Type == MatchEventType.UnitDied)
             {
+                _stickyLateralByUnitId.Remove(ev.UnitId);
+                _stickyLongByUnitId.Remove(ev.UnitId);
                 if (_activeById.TryGetValue(ev.UnitId, out UnitView dying))
                 {
                     _effectPool.Spawn(EffectBurstKind.DeathPoof, dying.transform.position, teamColor, _mapper.RenderScale, 0.9f);
@@ -281,13 +295,24 @@ namespace Lanefront.Presentation
             debugInterpS = 0f;
             debugWorldPos = Vector3.zero;
 
+            int bufferedCount = Mathf.Min(unitCount, _frameStates.Length);
+            for (int i = 0; i < bufferedCount; i++)
+            {
+                _frameStates[i] = unitGetter(i);
+                _framePathX[i] = ResolvePathLocalX(_frameStates[i].Owner, _frameStates[i].Lane, _frameStates[i].InterpolatedS);
+            }
+
+            ComputeLateralOffsets(bufferedCount, deltaTime);
+
             for (int i = 0; i < unitCount; i++)
             {
-                InterpolatedUnitState state = unitGetter(i);
+                InterpolatedUnitState state = i < bufferedCount ? _frameStates[i] : unitGetter(i);
                 _seenIds[state.UnitId] = true;
 
+                bool freshlyRented = false;
                 if (!_activeById.TryGetValue(state.UnitId, out UnitView view))
                 {
+                    freshlyRented = true;
                     int poolIdx = state.DefId < ArchetypeCount ? state.DefId : 0;
                     view = _unitPools[poolIdx].Rent();
                     Color tint = state.DefId < _unitLookup.Length && _unitLookup[state.DefId] != null
@@ -299,6 +324,13 @@ namespace Lanefront.Presentation
                     _activeIds.Add(state.UnitId);
                 }
 
+                float pathLocalX = i < bufferedCount ? _framePathX[i] : ResolvePathLocalX(state.Owner, state.Lane, state.InterpolatedS);
+                float lateralSim = i < bufferedCount ? _frameLateralSim[i] : 0f;
+                float longSim = i < bufferedCount ? _frameLongSim[i] : 0f;
+                view.SetPathLocalX(pathLocalX);
+                view.SetLateralOffsetSim(lateralSim, freshlyRented);
+                view.SetLongitudinalOffsetSim(longSim, freshlyRented);
+                view.SetDesiredFacingYaw(ResolveDesiredLocalYaw(view, in state), freshlyRented);
                 view.UpdatePresentation(_mapper, in state, deltaTime, cameraTransform);
 
                 if (i == 0)
@@ -326,6 +358,8 @@ namespace Lanefront.Presentation
                     _activeById.Remove(uid);
                 }
 
+                _stickyLateralByUnitId.Remove(uid);
+                _stickyLongByUnitId.Remove(uid);
                 _activeIds.RemoveAt(i);
             }
 
@@ -381,12 +415,13 @@ namespace Lanefront.Presentation
             bool isRanged = isTurret || (ev.CardOrDefId < _rangeLookup.Length && _rangeLookup[ev.CardOrDefId] > 1.8f);
 
             BaseView firingTower = null;
+            UnitView attacker = null;
             if (isTurret)
             {
                 firingTower = ResolveTowerView(ev.PlayerSlot, ev.CardOrDefId);
                 startPos = firingTower != null ? firingTower.TurretMuzzleWorldPosition : Vector3.zero;
             }
-            else if (_activeById.TryGetValue(ev.UnitId, out UnitView attacker))
+            else if (_activeById.TryGetValue(ev.UnitId, out attacker))
             {
                 attacker.TriggerAttackLunge();
                 startPos = attacker.transform.position + Vector3.up * (0.45f * _mapper.RenderScale * UnitView.MiniatureScaleMultiplier);
@@ -396,29 +431,32 @@ namespace Lanefront.Presentation
                 return;
             }
 
-            if (!isRanged)
-            {
-                _audio?.PlaySfx(MatchSfxType.MeleeHit);
-                return;
-            }
-
             Vector3 endPos;
             if (ev.TargetId == SimConstants.BaseTargetSentinel)
             {
                 byte enemyOwner = ev.PlayerSlot == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
                 byte targetTowerLane = ev.SubReason == 1 ? SimConstants.KingLaneSentinel : ev.Lane;
                 BaseView enemyTower = ResolveTowerView(enemyOwner, targetTowerLane);
+                attacker?.SetCombatTarget(0, enemyTower);
                 endPos = enemyTower != null
                     ? enemyTower.transform.position + Vector3.up * (0.6f * _mapper.RenderScale)
                     : _mapper.SimToWorld(targetTowerLane, ev.PosS, 0.5f);
             }
             else if (_activeById.TryGetValue(ev.TargetId, out UnitView targetUnit))
             {
+                attacker?.SetCombatTarget(ev.TargetId, null);
                 endPos = targetUnit.transform.position + Vector3.up * (0.35f * _mapper.RenderScale * UnitView.MiniatureScaleMultiplier);
             }
             else
             {
+                attacker?.SetCombatTarget(0, null);
                 endPos = _mapper.SimToWorld(ev.Lane, ev.PosS, 0.4f);
+            }
+
+            if (!isRanged)
+            {
+                _audio?.PlaySfx(MatchSfxType.MeleeHit);
+                return;
             }
 
             firingTower?.AimTurretToward(endPos);
@@ -439,6 +477,113 @@ namespace Lanefront.Presentation
             _audio?.PlaySfx(isSplash ? MatchSfxType.MortarLaunch : MatchSfxType.ArrowShot);
         }
 
+        float ResolveDesiredLocalYaw(UnitView view, in InterpolatedUnitState state)
+        {
+            Vector3 targetWorldPos;
+            bool hasTarget = false;
+
+            if (view.CombatTargetUnitId != 0 &&
+                _activeById.TryGetValue(view.CombatTargetUnitId, out UnitView tgtUnit) &&
+                tgtUnit != null &&
+                !tgtUnit.IsDying)
+            {
+                targetWorldPos = tgtUnit.GetVisualWorldPosition();
+                hasTarget = true;
+            }
+            else
+            {
+                if (view.CombatTargetUnitId != 0)
+                {
+                    view.SetCombatTarget(0, null);
+                }
+
+                if (view.CombatTargetTower != null && !view.CombatTargetTower.IsCollapsed)
+                {
+                    targetWorldPos = view.CombatTargetTower.transform.position;
+                    hasTarget = true;
+                }
+                else
+                {
+                    if (view.CombatTargetTower != null)
+                    {
+                        view.SetCombatTarget(0, null);
+                    }
+
+                    BaseView nextTower = ResolveNextOrClosestAliveTower(state.Owner, state.Lane, view.transform.position);
+                    if (nextTower != null)
+                    {
+                        targetWorldPos = nextTower.transform.position;
+                        hasTarget = true;
+                    }
+                    else
+                    {
+                        targetWorldPos = Vector3.zero;
+                    }
+                }
+            }
+
+            if (!hasTarget)
+            {
+                return 0f;
+            }
+
+            Vector3 upAxis = _mapper.BattlefieldRoot != null ? _mapper.BattlefieldRoot.up : Vector3.up;
+            Vector3 delta = Vector3.ProjectOnPlane(targetWorldPos - view.GetVisualWorldPosition(), upAxis);
+            if (delta.sqrMagnitude < 1e-4f)
+            {
+                return 0f;
+            }
+
+            Vector3 viewPos = view.transform.position;
+            Quaternion teamFacingWorld = _mapper.BattlefieldRoot != null
+                ? _mapper.BattlefieldRoot.rotation * (state.Owner == SimConstants.OwnerA ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f))
+                : (state.Owner == SimConstants.OwnerA ? Quaternion.identity : Quaternion.Euler(0f, 180f, 0f));
+
+            Vector3 localDir = Quaternion.Inverse(teamFacingWorld) * delta;
+            if (localDir.sqrMagnitude < 1e-5f)
+            {
+                return 0f;
+            }
+
+            return Mathf.Atan2(localDir.x, localDir.z) * Mathf.Rad2Deg;
+        }
+
+        BaseView ResolveNextOrClosestAliveTower(byte attackerOwner, byte lane, Vector3 fromWorldPos)
+        {
+            byte enemyOwner = attackerOwner == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
+            BaseView laneTower = lane < 2 ? _sideTowers[enemyOwner, lane] : null;
+            if (laneTower != null && !laneTower.IsCollapsed)
+            {
+                return laneTower;
+            }
+
+            BaseView king = _kingTowers[enemyOwner];
+            if (king != null && !king.IsCollapsed)
+            {
+                return king;
+            }
+
+            BaseView closest = null;
+            float bestDistSq = float.MaxValue;
+            for (int l = 0; l < 2; l++)
+            {
+                BaseView cand = _sideTowers[enemyOwner, l];
+                if (cand == null || cand.IsCollapsed)
+                {
+                    continue;
+                }
+
+                float d = (cand.transform.position - fromWorldPos).sqrMagnitude;
+                if (d < bestDistSq)
+                {
+                    bestDistSq = d;
+                    closest = cand;
+                }
+            }
+
+            return closest;
+        }
+
         BaseView ResolveTowerView(byte owner, byte lane)
         {
             if (owner > 1) return null;
@@ -446,6 +591,273 @@ namespace Lanefront.Presentation
             if (lane < 2) return _sideTowers[owner, lane] ?? _kingTowers[owner];
             if (lane == 2 && _sideTowers[owner, 1] != null) return _sideTowers[owner, 1];
             return _kingTowers[owner];
+        }
+
+        float ResolvePathLocalX(byte owner, byte lane, float interpS)
+        {
+            float centerLane = (_mapper.LaneCount - 1) * 0.5f;
+            float laneX = (lane - centerLane) * _mapper.LaneSpacing;
+            byte enemyOwner = owner == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
+            BaseView enemySide = lane < 2 ? _sideTowers[enemyOwner, lane] : null;
+            if (enemySide == null || !enemySide.IsCollapsed)
+            {
+                return laneX;
+            }
+
+            float sideOffset = Mathf.Min(SimConstants.SideTowerOffsetS, _mapper.LaneLength * 0.25f);
+            float sideRadius = _baseRadius * SimConstants.SideTowerRadiusScale;
+            float kingStopOffset = _baseRadius;
+            if (owner == SimConstants.OwnerA)
+            {
+                float turnStartS = _mapper.LaneLength - sideOffset - sideRadius;
+                float kingStopS = _mapper.LaneLength - kingStopOffset;
+                if (interpS > turnStartS && kingStopS > turnStartS + 1e-4f)
+                {
+                    float t = Mathf.Clamp01((interpS - turnStartS) / (kingStopS - turnStartS));
+                    return laneX * (1f - t);
+                }
+            }
+            else
+            {
+                float turnStartS = sideOffset + sideRadius;
+                float kingStopS = kingStopOffset;
+                if (interpS < turnStartS && turnStartS > kingStopS + 1e-4f)
+                {
+                    float t = Mathf.Clamp01((turnStartS - interpS) / (turnStartS - kingStopS));
+                    return laneX * (1f - t);
+                }
+            }
+
+            return laneX;
+        }
+
+        static float GetUnitVisualRadiusSim(byte defId)
+        {
+            // Tight minimum visual radii (~0.165..0.300 sim) minimizing gaps while preventing overlap or pushing.
+            return defId switch
+            {
+                2 => 0.165f, // Swarm
+                4 => 0.195f, // Skyraider
+                1 => 0.200f, // Archer
+                5 => 0.205f, // Mender
+                0 => 0.215f, // Footman
+                8 => 0.225f, // Lancer
+                6 => 0.275f, // Mortar
+                3 => 0.290f, // Bulwark
+                7 => 0.300f, // Warlord
+                _ => 0.215f
+            };
+        }
+
+        void ComputeLateralOffsets(int count, float deltaTime)
+        {
+            const float MaxHalfSpreadSim = 0.50f; // Keeps troops cleanly inside cobblestone lanes and bridge deck (±0.60 clear)
+            const float SteerLookaheadSim = 0.52f;
+            const float LateralStepSim = 0.08f;
+            const float RankStepSim = 0.42f;
+            const int MaxRankRows = 3;
+
+            if (count <= 0)
+            {
+                return;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                _priorityOrder[i] = i;
+                _frameLateralSim[i] = 0f;
+                _frameLongSim[i] = 0f;
+            }
+
+            // Priority insertion sort: stationary attackers/deployers first (never pushed by trailing units!),
+            // then forwardmost movers, tie-broken cleanly by UnitId.
+            for (int i = 1; i < count; i++)
+            {
+                int keyIdx = _priorityOrder[i];
+                ref readonly InterpolatedUnitState keyState = ref _frameStates[keyIdx];
+                int j = i - 1;
+                while (j >= 0)
+                {
+                    int curIdx = _priorityOrder[j];
+                    ref readonly InterpolatedUnitState curState = ref _frameStates[curIdx];
+                    if (CompareLateralPriority(in curState, in keyState) <= 0)
+                    {
+                        break;
+                    }
+                    _priorityOrder[j + 1] = curIdx;
+                    j--;
+                }
+                _priorityOrder[j + 1] = keyIdx;
+            }
+
+            float decayStep = Mathf.Max(0.01f, deltaTime) * 1.6f;
+
+            for (int rank = 0; rank < count; rank++)
+            {
+                int i = _priorityOrder[rank];
+                ref readonly InterpolatedUnitState a = ref _frameStates[i];
+                bool aHasPrevLat = _stickyLateralByUnitId.TryGetValue(a.UnitId, out float prevLat);
+                bool aHasPrevLong = _stickyLongByUnitId.TryGetValue(a.UnitId, out float prevLong);
+                float baseLat = aHasPrevLat ? prevLat : 0f;
+                float baseLong = aHasPrevLong ? prevLong : 0f;
+                float rA = GetUnitVisualRadiusSim(a.DefId);
+                bool aIsMoving = a.State == UnitState.Moving;
+                float dirA = a.Owner == SimConstants.OwnerA ? 1f : -1f;
+
+                float teamPassBias = a.Owner == SimConstants.OwnerA ? -1f : 1f;
+                float sidePrefSign = Mathf.Abs(baseLat) >= 0.04f ? Mathf.Sign(baseLat) : teamPassBias;
+                float relaxedLat = aIsMoving ? Mathf.MoveTowards(baseLat, 0f, decayStep) : baseLat;
+
+                float bestLat = relaxedLat;
+                float bestLong = 0f;
+                float bestScore = -1e6f;
+
+                int maxSteps = Mathf.RoundToInt(MaxHalfSpreadSim / LateralStepSim);
+                int latsPerRow = 2 + (maxSteps * 2 + 1);
+
+                // Search Row 0 (on-s line) first; only step back into Rank 1/2 (-dirA * 0.42 / -0.84) when Row 0 is physically full.
+                for (int row = 0; row <= MaxRankRows; row++)
+                {
+                    float candLong = row == 0 ? 0f : (-dirA * (row * RankStepSim));
+                    float candS = a.InterpolatedS + candLong;
+
+                    for (int c = 0; c < latsPerRow; c++)
+                    {
+                        float candLat;
+                        if (c == 0)
+                        {
+                            candLat = row == 0 ? Mathf.Clamp(baseLat, -MaxHalfSpreadSim, MaxHalfSpreadSim) : 0f;
+                        }
+                        else if (c == 1)
+                        {
+                            if (row != 0) continue;
+                            candLat = Mathf.Clamp(relaxedLat, -MaxHalfSpreadSim, MaxHalfSpreadSim);
+                        }
+                        else
+                        {
+                            int k = c - 2;
+                            if (k == 0)
+                            {
+                                candLat = 0f;
+                            }
+                            else
+                            {
+                                int ring = (k + 1) / 2;
+                                float sign = (k & 1) == 1 ? sidePrefSign : -sidePrefSign;
+                                candLat = Mathf.Clamp(sign * ring * LateralStepSim, -MaxHalfSpreadSim, MaxHalfSpreadSim);
+                            }
+                        }
+
+                        float candWorldX = _framePathX[i] + candLat;
+                        float minNormalizedClearance = 10f;
+                        bool blocked = false;
+                        float softSteerPenalty = 0f;
+
+                        for (int pRank = 0; pRank < rank; pRank++)
+                        {
+                            int p = _priorityOrder[pRank];
+                            ref readonly InterpolatedUnitState b = ref _frameStates[p];
+                            if (b.Layer != a.Layer)
+                            {
+                                continue;
+                            }
+
+                            float rB = GetUnitVisualRadiusSim(b.DefId);
+                            float reqDist = rA + rB;
+                            float pS = b.InterpolatedS + _frameLongSim[p];
+                            float ds = pS - candS;
+                            float absDs = Mathf.Abs(ds);
+                            if (absDs >= reqDist + SteerLookaheadSim)
+                            {
+                                continue;
+                            }
+
+                            float bWorldX = _framePathX[p] + _frameLateralSim[p];
+                            float dx = candWorldX - bWorldX;
+
+                            float realDistSq = dx * dx + absDs * absDs;
+                            float reqSq = reqDist * reqDist;
+                            if (realDistSq < reqSq)
+                            {
+                                blocked = true;
+                            }
+
+                            float normClear = Mathf.Sqrt(realDistSq) / Mathf.Max(0.1f, reqDist);
+                            if (normClear < minNormalizedClearance)
+                            {
+                                minNormalizedClearance = normClear;
+                            }
+
+                            bool bAheadOfA = (ds * dirA) > 0.02f;
+                            if (aIsMoving && row == 0)
+                            {
+                                // Block Row 0 slightly early when another unit occupies the immediate corridor so moving units ease cleanly into Row 1 or side lane before overlapping.
+                                float preBuffer = bAheadOfA ? (b.State != UnitState.Moving ? 0.22f : 0.14f) : 0.06f;
+                                float effReq = reqDist + preBuffer;
+                                if (dx * dx + absDs * absDs < effReq * effReq && Mathf.Abs(dx) < reqDist * 1.05f)
+                                {
+                                    blocked = true;
+                                }
+
+                                if (bAheadOfA && absDs >= reqDist * 0.85f)
+                                {
+                                    float aheadProx = Mathf.Clamp01(1f - (absDs - reqDist * 0.85f) / SteerLookaheadSim);
+                                    float corrOverlap = Mathf.Clamp01(1f - Mathf.Abs(dx) / reqDist);
+                                    softSteerPenalty += aheadProx * corrOverlap * 3.5f;
+                                }
+                            }
+                        }
+
+                        float rowPenalty = row * 12.0f + Mathf.Abs(candLong - baseLong) * 0.65f;
+                        float movePenalty = Mathf.Abs(candLat - baseLat) * 1.15f;
+                        float centerPenalty = Mathf.Abs(candLat) * 0.22f;
+                        float flipPenalty = (Mathf.Abs(baseLat) > 0.04f && Mathf.Abs(candLat) > 0.04f && Mathf.Sign(candLat) != Mathf.Sign(baseLat)) ? 0.55f : 0f;
+                        float score = (blocked ? -100f + minNormalizedClearance * 40f : 100f) - rowPenalty - movePenalty - centerPenalty - flipPenalty - softSteerPenalty;
+
+                        if (score > bestScore)
+                        {
+                            bestScore = score;
+                            bestLat = candLat;
+                            bestLong = candLong;
+                        }
+                    }
+
+                    // Early exit once Row 0 (or earliest non-crowded rank) finds a genuinely unblocked slot
+                    if (bestScore > 50f)
+                    {
+                        break;
+                    }
+                }
+
+                _frameLateralSim[i] = bestLat;
+                _frameLongSim[i] = bestLong;
+                _stickyLateralByUnitId[a.UnitId] = bestLat;
+                _stickyLongByUnitId[a.UnitId] = bestLong;
+            }
+        }
+
+        static int CompareLateralPriority(in InterpolatedUnitState a, in InterpolatedUnitState b)
+        {
+            // Non-moving (Attacking / Deploying) have higher priority (smaller rank) than Moving units.
+            int aMove = a.State == UnitState.Moving ? 1 : 0;
+            int bMove = b.State == UnitState.Moving ? 1 : 0;
+            if (aMove != bMove)
+            {
+                return aMove.CompareTo(bMove);
+            }
+
+            if (aMove == 1 && a.Owner == b.Owner && a.Lane == b.Lane)
+            {
+                // Frontmost mover goes first so behind unit yields cleanly around the side
+                float aProg = a.Owner == SimConstants.OwnerA ? a.InterpolatedS : -a.InterpolatedS;
+                float bProg = b.Owner == SimConstants.OwnerA ? b.InterpolatedS : -b.InterpolatedS;
+                if (Mathf.Abs(aProg - bProg) > 0.02f)
+                {
+                    return bProg.CompareTo(aProg);
+                }
+            }
+
+            return a.UnitId.CompareTo(b.UnitId);
         }
 
         void ReturnUnitToPool(UnitView view)

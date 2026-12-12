@@ -7,10 +7,18 @@ namespace Lanefront.Presentation
     public sealed class UnitView : MonoBehaviour
     {
         const float HitFlashDuration = 0.08f;
-        const float AttackLungeDuration = 0.16f;
-        const float DeathShrinkDuration = 0.18f;
-        const float AirAltitudeSim = 1.6f;
+        const float AttackLungeDuration = 0.24f;
+        const float DeathShrinkDuration = 0.28f;
+        const float AirAltitudeSim = 1.52f;
+        const float LateralMoveSpeedSim = 5.8f;
+        const float LongMoveSpeedSim = 3.2f;
+        const float FacingTurnSpeedDeg = 540f;
         public const float MiniatureScaleMultiplier = 0.84f;
+
+        static readonly int MovingParamHash = Animator.StringToHash("Moving");
+        static readonly int AttackParamHash = Animator.StringToHash("Attack");
+        static readonly int DieParamHash = Animator.StringToHash("Die");
+        static readonly Color HitFlashBrightTint = new Color(1.9f, 1.85f, 1.85f, 1f);
 
         Transform _visualPivot;
         Transform _basePadTransform;
@@ -37,11 +45,29 @@ namespace Lanefront.Presentation
         float _deathTimer;
         bool _isDying;
         float _healthBarHeight = 1.45f;
+        float _currentLateralSim;
+        float _targetLateralSim;
+        float _currentLongSim;
+        float _targetLongSim;
+        float _pathLocalX;
+        bool _useExplicitPathX;
+        float _currentYawDeg;
+        float _targetYawDeg;
+        ushort _combatTargetUnitId;
+        BaseView _combatTargetTower;
 
         public ushort UnitId { get; private set; }
         public byte DefId => _defId;
+        public ushort CombatTargetUnitId => _combatTargetUnitId;
+        public BaseView CombatTargetTower => _combatTargetTower;
         public bool IsDying => _isDying;
         public bool IsDeathComplete => _isDying && _deathTimer <= 0f;
+
+        /// <summary>Returns the visual world position of the unit including its lane lateral stagger.</summary>
+        public Vector3 GetVisualWorldPosition()
+        {
+            return _visualPivot != null ? _visualPivot.position : transform.position;
+        }
 
         /// <summary>Instantiates a pre-built pooled UnitView template dedicated to archetype defId.</summary>
         public static UnitView CreatePoolTemplate(Transform parent, byte defId = 0)
@@ -67,6 +93,33 @@ namespace Lanefront.Presentation
             if (view._shadowDiscTransform != null)
             {
                 view._shadowDiscTransform.gameObject.SetActive(false);
+            }
+            if (!Application.isPlaying && view._rig.Animator != null && view._rig.Animator.runtimeAnimatorController != null)
+            {
+                SkinnedMeshRenderer[] skins = view.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                for (int i = 0; i < skins.Length; i++)
+                {
+                    skins[i].updateWhenOffscreen = true;
+                }
+
+                AnimationClip[] clips = view._rig.Animator.runtimeAnimatorController.animationClips;
+                AnimationClip idleClip = null;
+                for (int i = 0; i < clips.Length; i++)
+                {
+                    if (clips[i] != null && clips[i].name.IndexOf("Idle", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        idleClip = clips[i];
+                        break;
+                    }
+                }
+                if (idleClip == null && clips.Length > 0)
+                {
+                    idleClip = clips[0];
+                }
+                if (idleClip != null)
+                {
+                    idleClip.SampleAnimation(view._rig.Animator.gameObject, Mathf.Min(0.25f, idleClip.length * 0.25f));
+                }
             }
             return view;
         }
@@ -108,7 +161,7 @@ namespace Lanefront.Presentation
 
             Color teamCol = _owner == SimConstants.OwnerB ? MiniVisualMaterials.TeamBColor : MiniVisualMaterials.TeamAColor;
             Color tintCol = _baseTint == default ? Color.white : _baseTint;
-            UnitModelBuilder.BuildArchetypeModel(_visualPivot, defId, teamCol, tintCol, _block, out _rig);
+            UnitModelBuilder.BuildArchetypeModel(_visualPivot, defId, teamCol, tintCol, _block, out _rig, _owner);
 
             _basePadTransform.localScale = new Vector3(_rig.BasePadScale, 0.025f, _rig.BasePadScale);
             _healthBarHeight = _rig.HealthBarHeight;
@@ -149,15 +202,102 @@ namespace Lanefront.Presentation
             _idleTime = (unitId % 11) * 0.4f;
             _deathTimer = 0f;
             _isDying = false;
+            _currentLateralSim = 0f;
+            _targetLateralSim = 0f;
+            _currentLongSim = 0f;
+            _targetLongSim = 0f;
+            _pathLocalX = 0f;
+            _useExplicitPathX = false;
+            _currentYawDeg = 0f;
+            _targetYawDeg = 0f;
+            _combatTargetUnitId = 0;
+            _combatTargetTower = null;
 
             transform.localScale = Vector3.one;
             _visualPivot.localPosition = Vector3.zero;
             _visualPivot.localRotation = Quaternion.identity;
             _visualPivot.localScale = Vector3.one;
+            if (_basePadTransform != null)
+            {
+                _basePadTransform.localPosition = new Vector3(0f, 0.025f, 0f);
+                _basePadTransform.gameObject.SetActive(layer != UnitLayer.Air);
+            }
+            if (_healthBar != null)
+            {
+                Vector3 hpPos = _healthBar.transform.localPosition;
+                hpPos.x = 0f;
+                _healthBar.transform.localPosition = hpPos;
+            }
+
+            if (_rig.MortarBlueRoot != null || _rig.MortarRedRoot != null)
+            {
+                bool useRed = owner == SimConstants.OwnerB && _rig.MortarRedRoot != null;
+                if (_rig.MortarBlueRoot != null) _rig.MortarBlueRoot.SetActive(!useRed);
+                if (_rig.MortarRedRoot != null) _rig.MortarRedRoot.SetActive(useRed);
+                _rig.SpecialPivot = useRed ? _rig.MortarArmRed : _rig.MortarArmBlue;
+                if (_rig.SpecialPivot != null)
+                {
+                    _rig.RestSpecialPos = _rig.SpecialPivot.localPosition;
+                    _rig.RestSpecialRot = _rig.SpecialPivot.localRotation;
+                }
+            }
 
             ApplyTeamColors(isHitFlash: false);
             _healthBar?.ConfigureTeam(_teamColor);
             gameObject.SetActive(true);
+
+            if (_rig.Animator != null && _rig.Animator.runtimeAnimatorController != null)
+            {
+                _rig.Animator.Rebind();
+                _rig.Animator.ResetTrigger(AttackParamHash);
+                _rig.Animator.ResetTrigger(DieParamHash);
+                _rig.Animator.SetBool(MovingParamHash, false);
+                _rig.Animator.Update(0f);
+            }
+        }
+
+        /// <summary>Assigns presentation-only arena lateral stagger so clustered units stand/pass side-by-side without phasing.</summary>
+        public void SetLateralOffsetSim(float arenaLateralSim, bool snap)
+        {
+            _targetLateralSim = arenaLateralSim;
+            if (snap)
+            {
+                _currentLateralSim = arenaLateralSim;
+            }
+        }
+
+        /// <summary>Assigns presentation-only rank pullback offset along the lane when a row is completely full so units form clean 2nd/3rd ranks without overlapping.</summary>
+        public void SetLongitudinalOffsetSim(float longitudinalSim, bool snap)
+        {
+            _targetLongSim = longitudinalSim;
+            if (snap)
+            {
+                _currentLongSim = longitudinalSim;
+            }
+        }
+
+        /// <summary>Sets battlefield-local X coordinate so troops travel inward diagonally to King Tower after Side Tower falls.</summary>
+        public void SetPathLocalX(float pathLocalX)
+        {
+            _pathLocalX = pathLocalX;
+            _useExplicitPathX = true;
+        }
+
+        /// <summary>Records the unit or tower most recently attacked by this unit so orientation stays locked until it dies/collapses.</summary>
+        public void SetCombatTarget(ushort targetUnitId, BaseView targetTower)
+        {
+            _combatTargetUnitId = targetUnitId;
+            _combatTargetTower = targetTower;
+        }
+
+        /// <summary>Sets desired local yaw offset (degrees relative to team forward) so units turn toward active/closest towers or targets.</summary>
+        public void SetDesiredFacingYaw(float localYawDeg, bool snap)
+        {
+            _targetYawDeg = localYawDeg;
+            if (snap)
+            {
+                _currentYawDeg = localYawDeg;
+            }
         }
 
         /// <summary>Triggers 80 ms white hit-flash feedback on damage events.</summary>
@@ -171,6 +311,10 @@ namespace Lanefront.Presentation
         public void TriggerAttackLunge()
         {
             _attackAnimTimer = AttackLungeDuration;
+            if (_rig.Animator != null && _rig.Animator.runtimeAnimatorController != null && gameObject.activeInHierarchy)
+            {
+                _rig.Animator.SetTrigger(AttackParamHash);
+            }
         }
 
         /// <summary>Starts brief dying squash shrink before pool return.</summary>
@@ -183,6 +327,10 @@ namespace Lanefront.Presentation
 
             _isDying = true;
             _deathTimer = DeathShrinkDuration;
+            if (_rig.Animator != null && _rig.Animator.runtimeAnimatorController != null && gameObject.activeInHierarchy)
+            {
+                _rig.Animator.SetTrigger(DieParamHash);
+            }
         }
 
         /// <summary>Updates world transform, procedural animation, hit-flash, and billboarded health bar.</summary>
@@ -204,8 +352,20 @@ namespace Lanefront.Presentation
                 return;
             }
 
-            float hoverY = _layer == UnitLayer.Air ? AirAltitudeSim : 0f;
-            transform.position = mapper.SimToWorld(state.Lane, state.InterpolatedS, hoverY);
+            float dtSafe = Mathf.Max(0.01f, deltaTime);
+            _currentLateralSim = Mathf.MoveTowards(_currentLateralSim, _targetLateralSim, dtSafe * LateralMoveSpeedSim);
+            _currentLongSim = Mathf.MoveTowards(_currentLongSim, _targetLongSim, dtSafe * LongMoveSpeedSim);
+            _currentYawDeg = Mathf.MoveTowardsAngle(_currentYawDeg, _targetYawDeg, dtSafe * FacingTurnSpeedDeg);
+
+            float effectiveS = state.InterpolatedS + _currentLongSim;
+            float localX = _useExplicitPathX
+                ? _pathLocalX
+                : (mapper != null ? (state.Lane - (mapper.LaneCount - 1) * 0.5f) * mapper.LaneSpacing : 0f);
+            float groundH = mapper != null ? mapper.SampleGroundHeight(localX, effectiveS) : 0f;
+            float unitH = _layer == UnitLayer.Air ? AirAltitudeSim : groundH;
+            transform.position = mapper != null
+                ? mapper.SimPosToWorld(localX, effectiveS, unitH)
+                : Vector3.zero;
 
             // Face toward opponent base (+Z for A, -Z for B) in BattlefieldRoot space.
             Quaternion facingLocal = _owner == SimConstants.OwnerA
@@ -224,12 +384,20 @@ namespace Lanefront.Presentation
                 }
             }
 
-            UpdateProceduralMotion(state.State, deltaTime);
+            float localLateralX = (_owner == SimConstants.OwnerA ? _currentLateralSim : -_currentLateralSim) / MiniatureScaleMultiplier;
+
+            UpdateProceduralMotion(state.State, deltaTime, localLateralX);
+
+            if (_basePadTransform != null && _layer != UnitLayer.Air)
+            {
+                _basePadTransform.localPosition = new Vector3(localLateralX, 0.025f, 0f);
+            }
 
             if (_shadowDiscTransform != null)
             {
-                _shadowDiscTransform.localPosition = new Vector3(0f, 0.008f - hoverY, 0f);
-                float airShrink = _layer == UnitLayer.Air ? 0.80f : Mathf.Clamp(1f - _visualPivot.localPosition.y * 0.35f, 0.78f, 1.0f);
+                float shadowLocalY = (groundH + 0.008f - unitH) / MiniatureScaleMultiplier;
+                _shadowDiscTransform.localPosition = new Vector3(localLateralX, shadowLocalY, 0f);
+                float airShrink = _layer == UnitLayer.Air ? 0.72f : Mathf.Clamp(1f - _visualPivot.localPosition.y * 0.35f, 0.78f, 1.0f);
                 _shadowDiscTransform.localScale = new Vector3(0.92f * airShrink, 0.92f * airShrink, 1f);
             }
 
@@ -243,10 +411,16 @@ namespace Lanefront.Presentation
                 }
             }
 
-            _healthBar?.UpdateBar(state.HpRatio, cameraTransform, showHpBar, _healthBarHeight);
+            if (_healthBar != null)
+            {
+                Vector3 hpPos = _healthBar.transform.localPosition;
+                hpPos.x = localLateralX;
+                _healthBar.transform.localPosition = hpPos;
+                _healthBar.UpdateBar(state.HpRatio, cameraTransform, showHpBar, _healthBarHeight);
+            }
         }
 
-        void UpdateProceduralMotion(UnitState state, float deltaTime)
+        void UpdateProceduralMotion(UnitState state, float deltaTime, float localLateralX)
         {
             _idleTime += deltaTime;
             if (_attackAnimTimer > 0f)
@@ -254,9 +428,35 @@ namespace Lanefront.Presentation
                 _attackAnimTimer = Mathf.Max(0f, _attackAnimTimer - deltaTime);
             }
 
-            Vector3 localPos = Vector3.zero;
+            Vector3 localPos = new Vector3(localLateralX, 0f, 0f);
             Quaternion localRot = Quaternion.identity;
             Vector3 localScale = Vector3.one;
+
+            if (_rig.Animator != null)
+            {
+                _rig.Animator.SetBool(MovingParamHash, state == UnitState.Moving);
+                if (state == UnitState.Deploying)
+                {
+                    _deployElapsed += deltaTime;
+                    float pop = Mathf.Clamp01(_deployElapsed / 0.28f);
+                    float overshoot = pop < 1f ? Mathf.Sin(pop * Mathf.PI) * 0.22f : 0f;
+                    float s = Mathf.Lerp(0.12f, 1f, pop) + overshoot;
+                    localScale = new Vector3(s, s, s);
+                    localPos.y = Mathf.Sin(pop * Mathf.PI) * 0.22f;
+                }
+                else if (_layer == UnitLayer.Air)
+                {
+                    _walkPhase += deltaTime * (state == UnitState.Moving ? 4.2f : 3.0f);
+                    localPos.y = Mathf.Sin(_walkPhase) * 0.12f;
+                    float bankRoll = Mathf.Cos(_walkPhase * 0.7f) * (state == UnitState.Moving ? 4.5f : 2.0f);
+                    localRot = Quaternion.Euler(0f, 0f, bankRoll);
+                }
+
+                _visualPivot.localPosition = localPos;
+                _visualPivot.localRotation = Quaternion.Euler(0f, _currentYawDeg, 0f) * localRot;
+                _visualPivot.localScale = localScale;
+                return;
+            }
 
             if (state == UnitState.Deploying)
             {
@@ -303,7 +503,7 @@ namespace Lanefront.Presentation
             }
 
             _visualPivot.localPosition = localPos;
-            _visualPivot.localRotation = localRot;
+            _visualPivot.localRotation = Quaternion.Euler(0f, _currentYawDeg, 0f) * localRot;
             _visualPivot.localScale = localScale;
 
             UpdateArticulatedSubParts(state, attackImpulse);
@@ -334,11 +534,11 @@ namespace Lanefront.Presentation
                     }
                     break;
 
-                case 6: // Mortar barrel recoil kick
+                case 6: // Mortar catapult throwing arm swing
                     if (_rig.SpecialPivot != null)
                     {
-                        _rig.SpecialPivot.localPosition = _rig.RestSpecialPos + new Vector3(0f, -attackImpulse * 0.08f, -attackImpulse * 0.12f);
-                        _rig.SpecialPivot.localRotation = _rig.RestSpecialRot * Quaternion.Euler(-attackImpulse * 12f, 0f, 0f);
+                        _rig.SpecialPivot.localPosition = _rig.RestSpecialPos;
+                        _rig.SpecialPivot.localRotation = _rig.RestSpecialRot * Quaternion.Euler(attackImpulse * 38f, 0f, 0f);
                     }
                     break;
 
@@ -379,6 +579,30 @@ namespace Lanefront.Presentation
 
         void ApplyTeamColors(bool isHitFlash)
         {
+            if (_rig.UsesTexturedMaterial)
+            {
+                Material teamMat = MiniVisualMaterials.GetTroopTeamMaterial(_defId, _owner);
+                Color tint = isHitFlash ? HitFlashBrightTint : Color.white;
+                if (_flashRenderers != null)
+                {
+                    for (int i = 0; i < _flashRenderers.Length; i++)
+                    {
+                        Renderer r = _flashRenderers[i];
+                        if (r == null)
+                        {
+                            continue;
+                        }
+                        if (r.sharedMaterial != teamMat)
+                        {
+                            r.sharedMaterial = teamMat;
+                        }
+                        MiniVisualMaterials.SetRendererColor(r, _block, tint);
+                    }
+                }
+                MiniVisualMaterials.SetRendererColor(_basePadRenderer, _block, _teamColor);
+                return;
+            }
+
             if (isHitFlash)
             {
                 if (_flashRenderers != null)

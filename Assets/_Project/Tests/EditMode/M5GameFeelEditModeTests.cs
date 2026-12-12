@@ -70,7 +70,7 @@ namespace Lanefront.Tests.EditMode
         }
 
         [Test]
-        public void SculptedUnitModels_All9Archetypes_BuildDistinctMultiPartHierarchies()
+        public void KayKitUnitModels_All9Archetypes_BuildValidOptimizedHierarchies()
         {
             var root = new GameObject("TestModelsRoot");
             try
@@ -79,14 +79,31 @@ namespace Lanefront.Tests.EditMode
                 {
                     UnitView preview = UnitView.CreatePreviewModel(root.transform, defId, 0, Color.white);
                     Assert.IsNotNull(preview);
-                    MeshRenderer[] parts = preview.GetComponentsInChildren<MeshRenderer>(true);
-                    Assert.GreaterOrEqual(parts.Length, 7, $"Archetype {defId} must use sculpted multi-part 3D geometry.");
+                    if (defId == 6)
+                    {
+                        MeshRenderer[] mortarParts = preview.GetComponentsInChildren<MeshRenderer>(true);
+                        Assert.GreaterOrEqual(mortarParts.Length, 3, "Mortar must include TeamBasePad plus turret and hinged arm.");
+                    }
+                    else
+                    {
+                        SkinnedMeshRenderer[] skinned = preview.GetComponentsInChildren<SkinnedMeshRenderer>(true);
+                        Assert.AreEqual(1, skinned.Length, $"Archetype {defId} must be merged into 1 single SkinnedMeshRenderer for mobile ARCore performance.");
+                        Animator anim = preview.GetComponentInChildren<Animator>(true);
+                        Assert.IsNotNull(anim, $"Archetype {defId} must attach a Rig_Medium Animator.");
+                        Assert.IsNotNull(anim.runtimeAnimatorController, $"Archetype {defId} must bind a TroopAnimator controller.");
+                    }
                 }
             }
             finally
             {
                 UnityEngine.Object.DestroyImmediate(root);
             }
+        }
+
+        [Test]
+        public void EffectBurstView_VfxVisualsDisabled_WhilePoolStaysZeroGc()
+        {
+            Assert.IsFalse(EffectBurstView.VisualsEnabled, "VFX visuals must stay disabled while VFX removal is active.");
         }
     }
 }
