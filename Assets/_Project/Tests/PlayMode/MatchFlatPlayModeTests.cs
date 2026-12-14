@@ -479,6 +479,71 @@ namespace Lanefront.Tests.PlayMode
                 "Troop must reach and deal damage to the Middle King Tower after travelling to it.");
         }
 
+        [UnityTest]
+        public IEnumerator MatchFlat_Skyraider_FacesForwardWhenAdvancingAfterGroundTroopPassesBehind()
+        {
+            MatchInstaller installer = null;
+            yield return LoadMatchFlatCoroutine(result => installer = result);
+
+            StepSeconds(installer, 5.5f);
+            var localLink = (LocalMatchLink)installer.MatchLink;
+            SimWorld world = localLink.Runner.World;
+
+            ClearEnemyUnits(world);
+            Assert.IsTrue(world.Rules.TryGetUnit(4, out UnitStats skyStats));
+            Assert.IsTrue(world.Rules.TryGetUnit(3, out UnitStats bulwarkStats));
+
+            int skySlot = world.Units.Spawn(SimConstants.OwnerA, 1, in skyStats, 4.2f, out ushort skyId);
+            int enemySlot = world.Units.Spawn(SimConstants.OwnerB, 1, in bulwarkStats, 4.6f, out _);
+            Assert.GreaterOrEqual(skySlot, 0);
+            Assert.GreaterOrEqual(enemySlot, 0);
+            world.Units.State[skySlot] = UnitState.Moving;
+            world.Units.DeployRemaining[skySlot] = 0f;
+            world.Units.State[enemySlot] = UnitState.Moving;
+            world.Units.DeployRemaining[enemySlot] = 0f;
+
+            // Step so Skyraider attacks enemy Bulwark while Bulwark ignores air and marches past toward OwnerA base.
+            StepSeconds(installer, 1.5f);
+
+            // Simulate enemy Bulwark walking past behind Skyraider out of range while staying alive near OwnerA tower.
+            world.Units.PosS[enemySlot] = 1.6f;
+            for (int i = 0; i < 20; i++)
+            {
+                installer.StepVisualFrame(0.05f);
+            }
+
+            UnitView skyView = installer.ViewManager.TryGetActiveView(skyId);
+            Assert.IsNotNull(skyView, "Skyraider UnitView must stay active.");
+            Transform pivot = skyView.transform.Find("VisualPivot");
+            Assert.IsNotNull(pivot);
+
+            float localYaw = pivot.localEulerAngles.y;
+            if (localYaw > 180f) localYaw -= 360f;
+            Assert.Less(Mathf.Abs(localYaw), 25f, "Skyraider moving toward enemy base must face forward, never backward toward old behind-target.");
+        }
+
+        [UnityTest]
+        public IEnumerator MatchFlat_OrbitCamera_ZoomsCloseAndWideSmoothly()
+        {
+            MatchInstaller installer = null;
+            yield return LoadMatchFlatCoroutine(result => installer = result);
+
+            OrbitCameraController cam = UnityEngine.Object.FindFirstObjectByType<OrbitCameraController>();
+            Assert.IsNotNull(cam);
+
+            for (int i = 0; i < 14; i++)
+            {
+                cam.ZoomBy(2f);
+            }
+            Assert.LessOrEqual(cam.DistanceMeters, 0.35f, "Players must be able to zoom closely into the tabletop action (< 0.35m).");
+
+            for (int i = 0; i < 24; i++)
+            {
+                cam.ZoomBy(-2f);
+            }
+            Assert.GreaterOrEqual(cam.DistanceMeters, 2.40f, "Players must be able to zoom out for a full kingdom view (>= 2.40m).");
+        }
+
         static void ClearEnemyUnits(SimWorld world)
         {
             for (int ui = world.Units.ActiveCount - 1; ui >= 0; ui--)

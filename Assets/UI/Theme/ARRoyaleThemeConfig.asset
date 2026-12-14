@@ -1,0 +1,122 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ca69a781241757d43bbfb6c51cd651b3, type: 3}
+  m_Name: ARRoyaleThemeConfig
+  m_EditorClassIdentifier: Lanefront.UI::Lanefront.UI.ARRoyaleThemeConfig
+  DisplayFont: {fileID: 11400000, guid: d3152c40adecc6a42be01a9f99b78b42, type: 2}
+  BodyFont: {fileID: 11400000, guid: 871b00316d3f2394ba72dd3fae0572a4, type: 2}
+  DisplayOutlinedMaterial: {fileID: 2100000, guid: e97aadd0ac648d14799e6191aef2a489, type: 2}
+  DisplayCleanPlumMaterial: {fileID: 2100000, guid: 987219196723dda46b89f3ac25dd2780, type: 2}
+  DisplayBadgeNumbersMaterial: {fileID: 2100000, guid: 843b7ab523dbaf84596fbbae0d825efd, type: 2}
+  CreamPanel: {r: 1, g: 0.972549, b: 0.9254902, a: 1}
+  CreamBorder: {r: 0.9098039, g: 0.84313726, b: 0.72156864, a: 1}
+  InsetSlot: {r: 0.9607843, g: 0.9098039, b: 0.8156863, a: 1}
+  PlumInk: {r: 0.16470589, g: 0.11764706, b: 0.23921569, a: 1}
+  MutedSubtext: {r: 0.41960785, g: 0.37254903, b: 0.47843137, a: 1}
+  ActionBlue: {r: 0.1764706, g: 0.6117647, b: 1, a: 1}
+  BlueLip: {r: 0.08235294, g: 0.41568628, b: 0.76862746, a: 1}
+  BlueHighlight: {r: 0.4862745, g: 0.78431374, b: 1, a: 1}
+  ReadyGreen: {r: 0.21960784, g: 0.7882353, b: 0.34509805, a: 1}
+  GreenLip: {r: 0.12156863, g: 0.5568628, b: 0.23137255, a: 1}
+  GreenHighlight: {r: 0.47843137, g: 0.9098039, b: 0.56078434, a: 1}
+  GoldCta: {r: 1, g: 0.72156864, b: 0.18039216, a: 1}
+  GoldLip: {r: 0.8392157, g: 0.49411765, b: 0, a: 1}
+  GoldHighlight: {r: 1, g: 0.89411765, b: 0.5176471, a: 1}
+  AlertRed: {r: 0.9490196, g: 0.28235295, b: 0.29411766, a: 1}
+  RedLip: {r: 0.70980394, g: 0.12156863, b: 0.15686275, a: 1}
+  ElixirPurple: {r: 0.8392157, g: 0.25882354, b: 1, a: 1}
+  ElixirGlow: {r: 1, g: 0.47058824, b: 1, a: 1}
+  ElixirEmptyTrack: {r: 0.29411766, g: 0.18039216, b: 0.36862746, a: 1}
+  ArSurfaceMint: {r: 0.6509804, g: 0.95686275, b: 0.72156864, a: 1}
+  ToggleBeigeOff: {r: 0.8745098, g: 0.81960785, b: 0.7372549, a: 1}
+  SliderTrackBeige: {r: 0.9098039, g: 0.8509804, b: 0.7529412, a: 1}
+  BackgroundKingdom: {fileID: 21300000, guid: 79a2a9ac9ddaff944a2a559dd95a85b8, type: 3}
+  PanelCream: {fileID: 21300000, guid: e53c4251095ccf9419743df0872d4e46, type: 3}
+  SlotInset: {fileID: 21300000, guid: 5ea2ede3909813e4b83a2cea12902fe8, type: 3}
+  TicketDashed: {fileID: 21300000, guid: 9c1730d876e2a65418817cbe0b61e224, type: 3}
+  BtnBlue: {fileID: 21300000, guid: bbbde0626165d8040acec7b38ae2c410, type: 3}
+  BtnGreen: {fileID: 21300000, guid: aa621330b15794549ad7ce6c881cf1f1, type: 3}
+  BtnGold: {fileID: 21300000, guid: 66dad915de0e5f24fb3d296848701b77, type: 3}
+  BtnCream: {fileID: 21300000, guid: b9a998a0899cfa04080065ef0dd04691, type: 3}
+  BtnRed: {fileID: 21300000, guid: ddfcea2b40e8d644aa17627ad8523cc2, type: 3}
+  BtnRedCircle: {fileID: 21300000, guid: f6366d1f51acbd640bc319b2a21ac479, type: 3}
+  ArReticleCorner: {fileID: 21300000, guid: b10395b8520cffb42b22ca2f6fdcacc5, type: 3}
+  SpeechTail: {fileID: 21300000, guid: e55f7a8cbe85f1146b302e899ff61324, type: 3}
+  RibbonRed: {fileID: 21300000, guid: b10a713199453e54da1444a0c3f2053b, type: 3}
+  RibbonBlue: {fileID: 21300000, guid: b3398eb88de752c4f93331462f048bf0, type: 3}
+  PillTrack: {fileID: 21300000, guid: a957ecbd37951e0409d824d19fc8cadd, type: 3}
+  PillBadge: {fileID: 21300000, guid: d7792d1539979954baec6d9d2ebd2161, type: 3}
+  SliderFillBlue: {fileID: 21300000, guid: 856cb2314b0534b44be46f6c1e8078a6, type: 3}
+  SliderKnobGold: {fileID: 21300000, guid: 5977b4fd555750e4988e1a4e45ddad52, type: 3}
+  ElixirPip: {fileID: 21300000, guid: f305718ad0a8a9840aed23381f60565f, type: 3}
+  ElixirPipCandy: {fileID: 21300000, guid: 47dff73546211af4aba32231a1130d4d, type: 3}
+  ElixirTrack: {fileID: 21300000, guid: ec834aa1afefcfb458a43043ffe29c60, type: 3}
+  HpBarFill: {fileID: 21300000, guid: 783c09014e01e8544863dcdb38b028a5, type: 3}
+  ScoreboardSilver: {fileID: 21300000, guid: 5c766c50d81b1164498925aeb71fca12, type: 3}
+  RibbonVictoryRed: {fileID: 21300000, guid: 1dca473348e6ce243ab800e4c41a6132, type: 3}
+  RibbonDefeatBlue: {fileID: 21300000, guid: 7a854f6d698c8ff478733967defcc977, type: 3}
+  PedestalBlueVelvet: {fileID: 21300000, guid: de901e5fb85851449be74b77eb9700b2, type: 3}
+  ChestGoldenToy: {fileID: 21300000, guid: 51b4cab33378cb340be81cd32bd4ecba, type: 3}
+  CrownGold3D: {fileID: 21300000, guid: 4f2ced21fa317f4489253c238e62a771, type: 3}
+  CrownSilverOpp: {fileID: 21300000, guid: cd21101b55a716f41b85774ad0d4157e, type: 3}
+  CrownVictoryTop: {fileID: 21300000, guid: 20744f5ea1fefd440a7c87b42d678974, type: 3}
+  ChibiKingVictory: {fileID: 21300000, guid: 813a3176369d1db4190ddc8fdd46e428, type: 3}
+  ChibiKnightVictory: {fileID: 21300000, guid: 324a296d14b96904d9e8dafff111d99a, type: 3}
+  ChibiKnightDefeatDizzy: {fileID: 21300000, guid: df44864bb4c16aa41b602e20548b5fa8, type: 3}
+  ChibiKingComfort: {fileID: 21300000, guid: 16b12e58f98f6c34f8c387c9c276f185, type: 3}
+  SunbeamBurst: {fileID: 21300000, guid: b7af9e294d6c69f4fa184d6be4d08213, type: 3}
+  SparkleStar: {fileID: 21300000, guid: 673d4916e4093ef4caf9eea9ee106d5d, type: 3}
+  ConfettiPiece: {fileID: 21300000, guid: aed37fc24052d8d48be9199a51850002, type: 3}
+  IconBack: {fileID: 21300000, guid: ed4849cf2641bee48b0983ea5d3af92c, type: 3}
+  IconBattle: {fileID: 21300000, guid: d827aecc12968ba4da33ef04270e8af7, type: 3}
+  IconDeck: {fileID: 21300000, guid: 25cea6c4392167c43aed1d3c72c2ea4f, type: 3}
+  IconWifiSwords: {fileID: 21300000, guid: 6781ab15dfb37e645a22b54ecdfab0e2, type: 3}
+  IconGuide: {fileID: 21300000, guid: ab8db54421fb1da439300525fc35ed23, type: 3}
+  IconSettings: {fileID: 21300000, guid: 830c802652e4d33478fad21546089a9f, type: 3}
+  IconHelp: {fileID: 21300000, guid: b992b532c4b03b94e911bd59d31faf03, type: 3}
+  IconCloseX: {fileID: 21300000, guid: 197badb4b0e9c7b4f89be4c2298becd3, type: 3}
+  IconFlashlight: {fileID: 21300000, guid: 30bbc15dfd05fa84a90601458e3c15d5, type: 3}
+  IconRotateCamera: {fileID: 21300000, guid: f986dd833aa866c4ab7591d04376c251, type: 3}
+  IconEyeView: {fileID: 21300000, guid: 81178ceb32090cd41afaf37343a0f49b, type: 3}
+  IconZoomIn: {fileID: 21300000, guid: 312d5e9f48009424f89121ed6fb71d8d, type: 3}
+  IconZoomOut: {fileID: 21300000, guid: 108c9c8fb3ecfd84ea3cee11da735040, type: 3}
+  IconMapPin: {fileID: 21300000, guid: 06564758686ce7d41b6bbaafacc621b7, type: 3}
+  IconArBracket: {fileID: 21300000, guid: 49e10312d6b605f4dab46741f69c2364, type: 3}
+  IconCrownAnchor: {fileID: 21300000, guid: 47c3130038e608d438bf5b2270c4c662, type: 3}
+  IconMusic: {fileID: 21300000, guid: 2e0738828a81fc34a874328184dd78a9, type: 3}
+  IconSfx: {fileID: 21300000, guid: 08dcfef7af3d5f2469918e7ca7251776, type: 3}
+  IconChat: {fileID: 21300000, guid: 984e55c8fca3f4d4aa3ab15aa453723d, type: 3}
+  IconController: {fileID: 21300000, guid: 1e7e59fe32524144db712f9e188ff413, type: 3}
+  IconGraphics: {fileID: 21300000, guid: cbf9dbe07e7925e4fafa741e60bd0a41, type: 3}
+  IconLanguage: {fileID: 21300000, guid: 705eaf9acecbfa647a31fc585a612b38, type: 3}
+  IconDevice: {fileID: 21300000, guid: da233cffe4e8cf9428903f5c08379c52, type: 3}
+  IconWrench: {fileID: 21300000, guid: a2bba2f2a1af3ce4993931358846ca41, type: 3}
+  IconElixir: {fileID: 21300000, guid: 82ce25608ff746a45b8c718171bcbdf5, type: 3}
+  IconKingCrown: {fileID: 21300000, guid: 4a9009503327bfe498e4bf3b7af70c38, type: 3}
+  IconHp: {fileID: 21300000, guid: 1e55e15ed6837494b8d7789ea0fd2f0a, type: 3}
+  IconDamage: {fileID: 21300000, guid: d5b5c9127c7664047acf6ca6d979a2de, type: 3}
+  IconSpeed: {fileID: 21300000, guid: 0e5b85cceca48fb4ea1ee6c960868da7, type: 3}
+  IconCheckmark: {fileID: 21300000, guid: 966d852889eed5747ab611c92f925776, type: 3}
+  IconPause: {fileID: 21300000, guid: d553e42e71323114aba5936c27d8891f, type: 3}
+  IconCopy: {fileID: 21300000, guid: f87b74d35c11f724ba14f963963bc022, type: 3}
+  IconRefresh: {fileID: 21300000, guid: feb52f4db17744445ad5383483619987, type: 3}
+  IconReplay: {fileID: 21300000, guid: 6f3c5d56dc9f28848916be357d397dce, type: 3}
+  IconPlus: {fileID: 21300000, guid: f47a99c1e9eca144cb3b3a7e7b646d24, type: 3}
+  IconMinus: {fileID: 21300000, guid: 94c2fb055a231714db2abbea3536cfa6, type: 3}
+  IconMapPinLight: {fileID: 21300000, guid: 1e89195c4fc5e354a969919d2d5f67f4, type: 3}
+  IconTrophyGold: {fileID: 21300000, guid: 31daa897e8fd5ec40ae4a8ec0832126f, type: 3}
+  IconTrophyLoss: {fileID: 21300000, guid: 0208a4361dc20f84980916a2931f0d46, type: 3}
+  IconCoinStack: {fileID: 21300000, guid: d3c5d5c27cf200b43b549d9d7ec5d2f1, type: 3}
+  IconElixirShard: {fileID: 21300000, guid: d7bdf2afb8c3f9b4ba2c6c0bdcd54749, type: 3}
+  IconXpStar: {fileID: 21300000, guid: 3d1f08b716eb8f74398bf6ce6d04e3e4, type: 3}
+  IconShare: {fileID: 21300000, guid: aecdfdd58d83ad048a75a0f07dd30d0a, type: 3}
+  IconArrowRight: {fileID: 21300000, guid: b540bcb2ef5582e4b8f7b524d5dc6235, type: 3}

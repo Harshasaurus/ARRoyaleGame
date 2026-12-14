@@ -103,7 +103,7 @@ namespace Lanefront.Data.Editor
                     tint: new Color(0.32f, 0.40f, 0.58f)),
 
                 UpsertUnit($"{UnitsFolder}/Unit_4_Skyraider.asset", 4, "Skyraider", UnitLayer.Air, TargetMask.Both,
-                    maxHp: 210f, damage: 36f, attackInterval: 1.2f, range: 1.0f, minRange: 0f, speed: 1.5f,
+                    maxHp: 210f, damage: 44f, attackInterval: 0.95f, range: 1.75f, minRange: 0f, speed: 1.5f,
                     splashRadius: 0f, healAmount: 0f, healInterval: 0f, healRange: 0f, firstHitMult: 1f, haltWithin: 0f,
                     tint: new Color(0.58f, 0.42f, 0.96f)),
 

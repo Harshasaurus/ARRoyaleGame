@@ -17,9 +17,9 @@ MonoBehaviour:
   Layer: 1
   Targets: 3
   MaxHp: 210
-  Damage: 36
-  AttackInterval: 1.2
-  Range: 1
+  Damage: 44
+  AttackInterval: 0.95
+  Range: 1.75
   MinRange: 0
   Speed: 1.5
   SplashRadius: 0

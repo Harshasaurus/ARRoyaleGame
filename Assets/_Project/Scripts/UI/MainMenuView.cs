@@ -73,11 +73,31 @@ namespace Lanefront.UI
         [SerializeField] Slider _sfxVolumeSlider;
         [SerializeField] TMP_Text _sfxVolumeLabel;
 
+        [Header("Chibi Home Upgrade (Phase 3)")]
+        [SerializeField] BottomNavDock _chibiBottomDock;
+        [SerializeField] Button[] _difficultyPresetButtons;
+        [SerializeField] Image[] _difficultyPresetBgs;
+        [SerializeField] TMP_Text[] _difficultyPresetLabels;
+        [SerializeField] Sprite _diffActiveSprite;
+        [SerializeField] Sprite _diffInactiveSprite;
+        [SerializeField] Image[] _homeMiniDeckIcons;
+        [SerializeField] TMP_Text[] _homeMiniDeckCosts;
+        [SerializeField] Sprite[] _cardArtSprites;
+        [SerializeField] TMP_Text _homeAvgPillLabel;
+
+        [Header("Chibi Meta Screens (Phase 4)")]
+        [SerializeField] ChibiDeckBuilderScreen _chibiDeckScreen;
+        [SerializeField] ChibiWifiPartyScreen _chibiWifiScreen;
+        [SerializeField] TMP_Text _trophyValueLabel;
+        [SerializeField] TMP_Text _levelValueLabel;
+
         static readonly byte[] CardCosts = { 2, 3, 3, 5, 4, 3, 4, 6, 4, 3, 2, 3 };
+        static readonly string[] DiffNames = { "Easy", "Normal", "Hard" };
 
         readonly List<DiscoveredRoomInfo> _cachedRooms = new List<DiscoveredRoomInfo>(4);
         readonly byte[] _decodedDeckScratch = new byte[8];
         UnityEngine.Events.UnityAction[] _deckButtonActions;
+        UnityEngine.Events.UnityAction[] _diffButtonActions;
         ISettingsService _settings;
         UiSfxPlayer _sfx;
         bool _partyUseArArena;
@@ -181,6 +201,58 @@ namespace Lanefront.UI
             _deckCardBadges = deckCardBadges;
         }
 
+        /// <summary>Assigns Chibi Toybox Home Page widgets (dock, 3-way difficulty pills, and 8 mini deck thumbnails).</summary>
+        public void AssignChibiHomeReferences(
+            BottomNavDock chibiBottomDock,
+            Button[] difficultyPresetButtons,
+            Image[] difficultyPresetBgs,
+            TMP_Text[] difficultyPresetLabels,
+            Sprite diffActiveSprite,
+            Sprite diffInactiveSprite,
+            Image[] homeMiniDeckIcons,
+            TMP_Text[] homeMiniDeckCosts,
+            Sprite[] cardArtSprites,
+            TMP_Text homeAvgPillLabel)
+        {
+            _chibiBottomDock = chibiBottomDock;
+            _difficultyPresetButtons = difficultyPresetButtons;
+            _difficultyPresetBgs = difficultyPresetBgs;
+            _difficultyPresetLabels = difficultyPresetLabels;
+            _diffActiveSprite = diffActiveSprite;
+            _diffInactiveSprite = diffInactiveSprite;
+            _homeMiniDeckIcons = homeMiniDeckIcons;
+            _homeMiniDeckCosts = homeMiniDeckCosts;
+            _cardArtSprites = cardArtSprites;
+            _homeAvgPillLabel = homeAvgPillLabel;
+        }
+
+        /// <summary>Wires Phase 4 Chibi Deck Builder and 2P Wi-Fi Party full screens cleanly.</summary>
+        public void AssignChibiMetaScreens(ChibiDeckBuilderScreen deckScreen, ChibiWifiPartyScreen wifiScreen)
+        {
+            _chibiDeckScreen = deckScreen;
+            _chibiWifiScreen = wifiScreen;
+        }
+
+        /// <summary>Assigns Home Profile Trophy & King Level labels updated from ARRoyalePlayerProgress.</summary>
+        public void AssignChibiPlayerStats(TMP_Text trophyValueLabel, TMP_Text levelValueLabel)
+        {
+            _trophyValueLabel = trophyValueLabel;
+            _levelValueLabel = levelValueLabel;
+        }
+
+        /// <summary>Refreshes Home Profile Trophy count and King Level from PlayerPrefs progress.</summary>
+        public void RefreshPlayerProgress()
+        {
+            if (_trophyValueLabel != null)
+            {
+                _trophyValueLabel.text = ARRoyalePlayerProgress.Trophies.ToString("N0");
+            }
+            if (_levelValueLabel != null)
+            {
+                _levelValueLabel.text = $"LVL {ARRoyalePlayerProgress.Level}";
+            }
+        }
+
         /// <summary>Shows or hides the quick TopBar Watch Replay button based on whether a saved match exists.</summary>
         public void SetReplayAvailable(bool available)
         {
@@ -248,6 +320,11 @@ namespace Lanefront.UI
                 }
             }
 
+            if (_chibiWifiScreen != null)
+            {
+                _chibiWifiScreen.ApplyDiscoveredRooms(_cachedRooms);
+            }
+
             int btnCount = _partyRoomButtons != null ? _partyRoomButtons.Length : 0;
             int visibleCount = Mathf.Min(_cachedRooms.Count, btnCount);
 
@@ -286,6 +363,11 @@ namespace Lanefront.UI
             bool isBusy)
         {
             _partyUseArArena = useArArena;
+
+            if (_chibiWifiScreen != null)
+            {
+                _chibiWifiScreen.ApplyLobbyState(statusText, roomCodeText, isHosting, isInLobby, canStartDuel, useArArena, isBusy);
+            }
 
             if (_partyStatusLabel != null)
             {
@@ -417,6 +499,21 @@ namespace Lanefront.UI
             WireDeckBuilderButtons(true);
             if (_settingsDockButton != null) _settingsDockButton.onClick.AddListener(HandleOpenSettings);
             if (_replayButton != null) _replayButton.onClick.AddListener(HandleReplayClicked);
+            if (_chibiBottomDock != null) _chibiBottomDock.TabSelected += HandleChibiDockTabSelected;
+            if (_chibiDeckScreen != null)
+            {
+                _chibiDeckScreen.DeckMaskChanged += HandleChibiDeckMaskChanged;
+                _chibiDeckScreen.TestDeckRequested += HandlePlayVsAiClicked;
+                _chibiDeckScreen.BackToBattleRequested += HandleCloseDeck;
+                _chibiDeckScreen.DockTabRequested += HandleChibiDockTabSelected;
+            }
+            if (_chibiWifiScreen != null)
+            {
+                _chibiWifiScreen.BackToBattleRequested += HandleCloseParty;
+                _chibiWifiScreen.DockTabRequested += HandleChibiDockTabSelected;
+            }
+            WireDifficultyPresetButtons(true);
+            RefreshPlayerProgress();
         }
 
         void OnDisable()
@@ -452,6 +549,20 @@ namespace Lanefront.UI
             WireDeckBuilderButtons(false);
             if (_settingsDockButton != null) _settingsDockButton.onClick.RemoveListener(HandleOpenSettings);
             if (_replayButton != null) _replayButton.onClick.RemoveListener(HandleReplayClicked);
+            if (_chibiBottomDock != null) _chibiBottomDock.TabSelected -= HandleChibiDockTabSelected;
+            if (_chibiDeckScreen != null)
+            {
+                _chibiDeckScreen.DeckMaskChanged -= HandleChibiDeckMaskChanged;
+                _chibiDeckScreen.TestDeckRequested -= HandlePlayVsAiClicked;
+                _chibiDeckScreen.BackToBattleRequested -= HandleCloseDeck;
+                _chibiDeckScreen.DockTabRequested -= HandleChibiDockTabSelected;
+            }
+            if (_chibiWifiScreen != null)
+            {
+                _chibiWifiScreen.BackToBattleRequested -= HandleCloseParty;
+                _chibiWifiScreen.DockTabRequested -= HandleChibiDockTabSelected;
+            }
+            WireDifficultyPresetButtons(false);
         }
 
         /// <summary>Updates header labels cleanly on screen load.</summary>
@@ -463,18 +574,101 @@ namespace Lanefront.UI
 
         void RefreshDifficultyLabel()
         {
-            if (_difficultyLabel == null)
+            int idx = _settings != null ? _settings.AiDifficultyIndex : 1;
+            if (_difficultyLabel != null)
+            {
+                _difficultyLabel.text = idx switch
+                {
+                    0 => "AI: EASY (1.0s)",
+                    2 => "AI: HARD (0.2s)",
+                    _ => "AI: NORMAL (0.5s)"
+                };
+            }
+
+            if (_difficultyPresetButtons != null)
+            {
+                for (int i = 0; i < _difficultyPresetButtons.Length; i++)
+                {
+                    bool active = i == idx;
+                    if (_difficultyPresetBgs != null && i < _difficultyPresetBgs.Length && _difficultyPresetBgs[i] != null)
+                    {
+                        if (_diffActiveSprite != null && _diffInactiveSprite != null)
+                        {
+                            _difficultyPresetBgs[i].sprite = active ? _diffActiveSprite : _diffInactiveSprite;
+                        }
+                        _difficultyPresetBgs[i].color = Color.white;
+                    }
+
+                    if (_difficultyPresetLabels != null && i < _difficultyPresetLabels.Length && _difficultyPresetLabels[i] != null)
+                    {
+                        string baseName = i < DiffNames.Length ? DiffNames[i] : string.Empty;
+                        _difficultyPresetLabels[i].text = baseName;
+                        _difficultyPresetLabels[i].color = active
+                            ? Color.white
+                            : new Color32(0x6B, 0x5F, 0x7A, 0xFF);
+                    }
+                }
+            }
+        }
+
+        void WireDifficultyPresetButtons(bool add)
+        {
+            if (_difficultyPresetButtons == null || _difficultyPresetButtons.Length == 0)
             {
                 return;
             }
 
-            int idx = _settings != null ? _settings.AiDifficultyIndex : 1;
-            _difficultyLabel.text = idx switch
+            if (_diffButtonActions == null || _diffButtonActions.Length != _difficultyPresetButtons.Length)
             {
-                0 => "AI: EASY (1.0s)",
-                2 => "AI: HARD (0.2s)",
-                _ => "AI: NORMAL (0.5s)"
-            };
+                _diffButtonActions = new UnityEngine.Events.UnityAction[_difficultyPresetButtons.Length];
+                for (int i = 0; i < _difficultyPresetButtons.Length; i++)
+                {
+                    int captured = i;
+                    _diffButtonActions[i] = () => HandleDifficultySelected(captured);
+                }
+            }
+
+            for (int i = 0; i < _difficultyPresetButtons.Length; i++)
+            {
+                Button btn = _difficultyPresetButtons[i];
+                if (btn == null) continue;
+                if (add) btn.onClick.AddListener(_diffButtonActions[i]);
+                else btn.onClick.RemoveListener(_diffButtonActions[i]);
+            }
+        }
+
+        void HandleDifficultySelected(int index)
+        {
+            PlaySfx(UiSfxType.SoftClick);
+            if (_settings != null)
+            {
+                _settings.AiDifficultyIndex = Mathf.Clamp(index, 0, 2);
+                _settings.Save();
+            }
+            RefreshDifficultyLabel();
+        }
+
+        void HandleChibiDockTabSelected(int tabIndex)
+        {
+            if (_deckModal != null && tabIndex != 1) _deckModal.SetActive(false);
+            if (_partyModal != null && tabIndex != 2) _partyModal.SetActive(false);
+            if (_howToPlayModal != null && tabIndex != 3) _howToPlayModal.SetActive(false);
+
+            switch (tabIndex)
+            {
+                case 0:
+                    PlaySfx(UiSfxType.DockNav);
+                    break;
+                case 1:
+                    HandleOpenDeck();
+                    break;
+                case 2:
+                    HandleOpenParty();
+                    break;
+                case 3:
+                    HandleOpenHowToPlay();
+                    break;
+            }
         }
 
         void HandleDifficultyCycled()
@@ -512,6 +706,7 @@ namespace Lanefront.UI
         {
             PlaySfx(UiSfxType.ModalClose);
             if (_howToPlayModal != null) _howToPlayModal.SetActive(false);
+            if (_chibiBottomDock != null) _chibiBottomDock.SetActiveTab(0, false);
         }
 
         void HandleOpenDeck()
@@ -524,6 +719,7 @@ namespace Lanefront.UI
         {
             PlaySfx(UiSfxType.ModalClose);
             if (_deckModal != null) _deckModal.SetActive(false);
+            if (_chibiBottomDock != null) _chibiBottomDock.SetActiveTab(0, false);
         }
 
         /// <summary>Opens the 2-Player Multiplayer Lobby modal cleanly (e.g. when returning from a match into the same room).</summary>
@@ -596,6 +792,7 @@ namespace Lanefront.UI
         {
             PlaySfx(UiSfxType.ModalClose);
             if (_partyModal != null) _partyModal.SetActive(false);
+            if (_chibiBottomDock != null) _chibiBottomDock.SetActiveTab(0, false);
             // Closing/minimizing the modal does not disband an active room; only LEAVE ROOM leaves cleanly.
             PartyClosed?.Invoke();
         }
@@ -811,6 +1008,18 @@ namespace Lanefront.UI
             DeckMaskChanged?.Invoke(packed);
         }
 
+        void HandleChibiDeckMaskChanged(uint packed)
+        {
+            if (_settings != null)
+            {
+                _settings.DeckMask = packed;
+                _settings.Save();
+            }
+            PlaySfx(UiSfxType.CardSelect);
+            RefreshDeckBuilderUi();
+            DeckMaskChanged?.Invoke(packed);
+        }
+
         void RefreshDeckBuilderUi()
         {
             uint mask = _settings != null ? _settings.DeckMask : 0x76543210u;
@@ -831,6 +1040,38 @@ namespace Lanefront.UI
             if (_deckFeatureSubLabel != null)
             {
                 _deckFeatureSubLabel.text = $"{avgCost:0.00}\nAvg";
+            }
+
+            if (_homeAvgPillLabel != null)
+            {
+                _homeAvgPillLabel.text = $"{avgCost:0.00} Avg · Edit Deck >";
+            }
+
+            if (_chibiDeckScreen != null)
+            {
+                _chibiDeckScreen.ApplyDeckMask(mask);
+            }
+
+            if (_chibiBottomDock != null)
+            {
+                _chibiBottomDock.SetTabLabel(1, $"Deck ({avgCost:0.00})");
+            }
+
+            if (_homeMiniDeckIcons != null)
+            {
+                for (int s = 0; s < 8 && s < _homeMiniDeckIcons.Length; s++)
+                {
+                    byte cid = _decodedDeckScratch[s];
+                    if (_homeMiniDeckIcons[s] != null && _cardArtSprites != null && cid < _cardArtSprites.Length && _cardArtSprites[cid] != null)
+                    {
+                        _homeMiniDeckIcons[s].sprite = _cardArtSprites[cid];
+                    }
+
+                    if (_homeMiniDeckCosts != null && s < _homeMiniDeckCosts.Length && _homeMiniDeckCosts[s] != null)
+                    {
+                        _homeMiniDeckCosts[s].text = CardCosts[cid].ToString();
+                    }
+                }
             }
 
             if (_deckCardButtons == null)

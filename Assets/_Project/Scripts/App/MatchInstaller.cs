@@ -816,7 +816,7 @@ namespace Lanefront.App
                 return;
             }
 
-            float nextScale = Mathf.Clamp(_mapper.RenderScale + scaleDelta, 0.025f, 0.12f);
+            float nextScale = Mathf.Clamp(_mapper.RenderScale + scaleDelta, 0.020f, 0.15f);
             _mapper.SetRenderScale(nextScale);
             if (_settings != null)
             {

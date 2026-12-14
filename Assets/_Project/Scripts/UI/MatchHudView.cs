@@ -85,6 +85,17 @@ namespace Lanefront.UI
         [SerializeField] GameObject _debugPanel;
         [SerializeField] TMP_Text _debugMetricsLabel;
 
+        [Header("Chibi Toybox Additions")]
+        [SerializeField] BattleDock _battleDock;
+        [SerializeField] GameObject _arToolRail;
+        [SerializeField] TMP_Text _enemyCrownsCountLabel;
+        [SerializeField] TMP_Text _ownCrownsCountLabel;
+        [SerializeField] bool _useCompactCrownScore;
+        [SerializeField] bool _useIconOnlyArRail;
+        [SerializeField] Button _pauseSettingsButton;
+        [SerializeField] ChibiGameSettingsModal _pauseSettingsModal;
+        [SerializeField] ChibiEndMatchPopup _chibiEndPopup;
+
         [Header("AR Controls")]
         [SerializeField] Button _flashlightButton;
         [SerializeField] Image _flashlightBg;
@@ -149,6 +160,7 @@ namespace Lanefront.UI
         float _countdownPunchTimer;
         float _energyPunchTimer;
         float _resultPunchTimer;
+        bool _rewardsGrantedForCurrentEnd;
         readonly char[] _debugBuffer = new char[256];
         readonly char[] _guideBuffer = new char[48];
 
@@ -163,6 +175,7 @@ namespace Lanefront.UI
         public bool IsArScanVisible => _arScanOverlay != null && _arScanOverlay.activeSelf;
         public bool IsArGuideVisible => _arGuideContainer != null && _arGuideContainer.activeSelf;
         public string ArGuideText => _arGuideLabel != null ? _arGuideLabel.text : string.Empty;
+        public ChibiEndMatchPopup EndMatchPopup => _chibiEndPopup;
         public string ArStatusText => _arScanStatusLabel != null ? _arScanStatusLabel.text : string.Empty;
         public bool IsFlashlightOn => _torchController != null && _torchController.IsTorchOn;
         public bool HasFlashlightButton => _flashlightButton != null && _flashlightButton.gameObject.activeSelf;
@@ -356,6 +369,47 @@ namespace Lanefront.UI
             }
         }
 
+        /// <summary>Assigns Chibi Toybox BattleDock, AR rail, crown badges, and compact display flags.</summary>
+        public void AssignChibiHudReferences(
+            BattleDock battleDock,
+            GameObject arToolRail,
+            TMP_Text enemyCrownsCountLabel,
+            TMP_Text ownCrownsCountLabel,
+            bool useCompactCrownScore = true,
+            bool useIconOnlyArRail = true)
+        {
+            _battleDock = battleDock;
+            _arToolRail = arToolRail;
+            _enemyCrownsCountLabel = enemyCrownsCountLabel;
+            _ownCrownsCountLabel = ownCrownsCountLabel;
+            _useCompactCrownScore = useCompactCrownScore;
+            _useIconOnlyArRail = useIconOnlyArRail;
+        }
+
+        /// <summary>Assigns optional Pause-menu Game Settings button and standalone ChibiGameSettingsModal.</summary>
+        public void AssignPauseSettingsReferences(Button pauseSettingsButton, ChibiGameSettingsModal settingsModal)
+        {
+            _pauseSettingsButton = pauseSettingsButton;
+            _pauseSettingsModal = settingsModal;
+        }
+
+        /// <summary>Assigns Phase 7 ChibiEndMatchPopup controller inside ResultOverlay.</summary>
+        public void AssignChibiEndMatchPopup(ChibiEndMatchPopup endPopup)
+        {
+            _chibiEndPopup = endPopup;
+        }
+
+        /// <summary>Refreshes live HUD layout & labels after settings changes from ChibiGameSettingsModal or ARRoyaleUIManager.</summary>
+        public void RefreshSettingsFromModal()
+        {
+            ApplyLayoutPreference();
+            RefreshArSettingsLabels();
+            if (_sfx != null)
+            {
+                _sfx.Configure(_audioPack, _settings);
+            }
+        }
+
         /// <summary>Registers TopEdgeBar container so AR scan overlay can toggle battle HUD bars cleanly.</summary>
         public void SetTopBarContainer(GameObject topBarContainer)
         {
@@ -451,6 +505,7 @@ namespace Lanefront.UI
             if (_scaleDownButton != null) _scaleDownButton.gameObject.SetActive(_isArMode);
             if (_scaleUpButton != null) _scaleUpButton.gameObject.SetActive(_isArMode);
             if (_scaleValueLabel != null) _scaleValueLabel.gameObject.SetActive(_isArMode);
+            if (_arToolRail != null) _arToolRail.SetActive(_isArMode);
 
             RefreshTorchVisual(_torchController != null && _torchController.IsTorchOn);
             RefreshArSettingsLabels();
@@ -472,6 +527,11 @@ namespace Lanefront.UI
                 _arScanOverlay.SetActive(showScan);
             }
 
+            if (showScan && _countdownBanner != null)
+            {
+                _countdownBanner.SetActive(false);
+            }
+
             if (_topBarContainer != null)
             {
                 _topBarContainer.SetActive(!showScan);
@@ -480,6 +540,11 @@ namespace Lanefront.UI
             if (_bottomBarContainer != null)
             {
                 _bottomBarContainer.gameObject.SetActive(!showScan);
+            }
+
+            if (_arToolRail != null)
+            {
+                _arToolRail.SetActive(_isArMode && !showScan);
             }
 
             if (_arScanStatusLabel != null && !string.IsNullOrEmpty(statusMessage))
@@ -491,7 +556,7 @@ namespace Lanefront.UI
             {
                 _arPlaceTableButton.gameObject.SetActive(showScan && showPlaceOnTableButton);
                 TMP_Text btnText = _arPlaceTableButton.GetComponentInChildren<TMP_Text>(true);
-                if (btnText != null)
+                if (btnText != null && !_useIconOnlyArRail)
                 {
                     btnText.text = "PLACE ARENA HERE";
                 }
@@ -568,6 +633,21 @@ namespace Lanefront.UI
             if (_occlusionToggleButton != null) _occlusionToggleButton.onClick.AddListener(HandleOcclusionToggleClicked);
             if (_scaleDownButton != null) _scaleDownButton.onClick.AddListener(HandleScaleDownClicked);
             if (_scaleUpButton != null) _scaleUpButton.onClick.AddListener(HandleScaleUpClicked);
+            if (_pauseSettingsButton != null) _pauseSettingsButton.onClick.AddListener(HandleOpenPauseSettingsClicked);
+            if (_pauseSettingsModal != null)
+            {
+                _pauseSettingsModal.BindSettings(_settings, _audioPack);
+                _pauseSettingsModal.LeftHandedChanged += HandleModalLeftHandedChanged;
+                _pauseSettingsModal.ShadowsChanged += HandleModalShadowsChanged;
+                _pauseSettingsModal.RenderScaleChanged += HandleModalRenderScaleChanged;
+                _pauseSettingsModal.SfxVolumeChanged += HandleModalSfxVolumeChanged;
+            }
+            if (_chibiEndPopup != null)
+            {
+                _chibiEndPopup.ClaimOrContinueClicked += HandleQuitToMenuClicked;
+                _chibiEndPopup.TryAgainClicked += HandleRematchClicked;
+                _chibiEndPopup.ShareClicked += HandleEndMatchShareClicked;
+            }
 
             ApplyLayoutPreference();
             ApplyDebugVisibility();
@@ -638,6 +718,20 @@ namespace Lanefront.UI
             if (_occlusionToggleButton != null) _occlusionToggleButton.onClick.RemoveListener(HandleOcclusionToggleClicked);
             if (_scaleDownButton != null) _scaleDownButton.onClick.RemoveListener(HandleScaleDownClicked);
             if (_scaleUpButton != null) _scaleUpButton.onClick.RemoveListener(HandleScaleUpClicked);
+            if (_pauseSettingsButton != null) _pauseSettingsButton.onClick.RemoveListener(HandleOpenPauseSettingsClicked);
+            if (_pauseSettingsModal != null)
+            {
+                _pauseSettingsModal.LeftHandedChanged -= HandleModalLeftHandedChanged;
+                _pauseSettingsModal.ShadowsChanged -= HandleModalShadowsChanged;
+                _pauseSettingsModal.RenderScaleChanged -= HandleModalRenderScaleChanged;
+                _pauseSettingsModal.SfxVolumeChanged -= HandleModalSfxVolumeChanged;
+            }
+            if (_chibiEndPopup != null)
+            {
+                _chibiEndPopup.ClaimOrContinueClicked -= HandleQuitToMenuClicked;
+                _chibiEndPopup.TryAgainClicked -= HandleRematchClicked;
+                _chibiEndPopup.ShareClicked -= HandleEndMatchShareClicked;
+            }
         }
 
         void Update()
@@ -809,11 +903,29 @@ namespace Lanefront.UI
 
             int myCrowns = _feed.LocalPlayerSlot == 0 ? _feed.CrownsA : _feed.CrownsB;
             int oppCrowns = _feed.LocalPlayerSlot == 0 ? _feed.CrownsB : _feed.CrownsA;
-            if ((myCrowns != _lastCrownsA || oppCrowns != _lastCrownsB) && _crownsLabel != null)
+            if (myCrowns != _lastCrownsA || oppCrowns != _lastCrownsB)
             {
                 _lastCrownsA = myCrowns;
                 _lastCrownsB = oppCrowns;
-                _crownsLabel.SetText("YOU {0}  -  {1} FOE", myCrowns, oppCrowns);
+                if (_crownsLabel != null)
+                {
+                    if (_useCompactCrownScore)
+                    {
+                        _crownsLabel.SetText("{0} - {1}", myCrowns, oppCrowns);
+                    }
+                    else
+                    {
+                        _crownsLabel.SetText("YOU {0}  -  {1} FOE", myCrowns, oppCrowns);
+                    }
+                }
+                if (_enemyCrownsCountLabel != null)
+                {
+                    _enemyCrownsCountLabel.SetText("{0}", oppCrowns);
+                }
+                if (_ownCrownsCountLabel != null)
+                {
+                    _ownCrownsCountLabel.SetText("{0}", myCrowns);
+                }
             }
         }
 
@@ -846,7 +958,8 @@ namespace Lanefront.UI
                 _surgeBadge.SetActive(_feed.SurgeActive && _feed.Phase != PresentationPhase.Ended);
             }
 
-            bool isCountdown = _feed.Phase == PresentationPhase.Countdown;
+            bool scanBlocking = _arScanOverlay != null && _arScanOverlay.activeSelf;
+            bool isCountdown = _feed.Phase == PresentationPhase.Countdown && !scanBlocking;
             if (_countdownBanner != null)
             {
                 _countdownBanner.SetActive(isCountdown);
@@ -899,14 +1012,21 @@ namespace Lanefront.UI
             float e = _feed.Energy;
             int floorEnergy = Mathf.Clamp(Mathf.FloorToInt(e + 1e-4f), 0, 10);
 
-            if (floorEnergy != _lastEnergyInt && _energyNumberLabel != null)
+            if (floorEnergy != _lastEnergyInt)
             {
                 if (floorEnergy > _lastEnergyInt && _lastEnergyInt >= 0)
                 {
                     _energyPunchTimer = 0.16f;
                 }
                 _lastEnergyInt = floorEnergy;
-                _energyNumberLabel.SetText("{0}", floorEnergy);
+                if (_energyNumberLabel != null)
+                {
+                    _energyNumberLabel.SetText("{0}", floorEnergy);
+                }
+                if (_battleDock != null)
+                {
+                    _battleDock.SetElixirInt(floorEnergy);
+                }
             }
 
             for (int i = 0; i < _energySegments.Length; i++)
@@ -918,19 +1038,37 @@ namespace Lanefront.UI
                 }
 
                 float segFrac = Mathf.Clamp01(e - i);
-                if (segFrac >= 0.999f)
+                if (_battleDock != null)
                 {
-                    seg.color = _feed.SurgeActive
-                        ? new Color(1.00f, 0.45f, 0.96f, 1f)
-                        : new Color(0.86f, 0.18f, 0.90f, 1f);
-                }
-                else if (segFrac > 0.02f)
-                {
-                    seg.color = Color.Lerp(new Color(0.16f, 0.11f, 0.24f, 0.94f), new Color(0.68f, 0.14f, 0.72f, 1f), segFrac);
+                    if (segFrac >= 0.999f)
+                    {
+                        seg.color = _feed.SurgeActive ? new Color(1.00f, 0.88f, 1.00f, 1f) : Color.white;
+                    }
+                    else if (segFrac > 0.02f)
+                    {
+                        seg.color = Color.Lerp(new Color(0.28f, 0.16f, 0.38f, 0.92f), Color.white, segFrac);
+                    }
+                    else
+                    {
+                        seg.color = new Color(0.26f, 0.14f, 0.35f, 0.90f);
+                    }
                 }
                 else
                 {
-                    seg.color = new Color(0.11f, 0.09f, 0.18f, 0.92f);
+                    if (segFrac >= 0.999f)
+                    {
+                        seg.color = _feed.SurgeActive
+                            ? new Color(1.00f, 0.45f, 0.96f, 1f)
+                            : new Color(0.86f, 0.18f, 0.90f, 1f);
+                    }
+                    else if (segFrac > 0.02f)
+                    {
+                        seg.color = Color.Lerp(new Color(0.16f, 0.11f, 0.24f, 0.94f), new Color(0.68f, 0.14f, 0.72f, 1f), segFrac);
+                    }
+                    else
+                    {
+                        seg.color = new Color(0.11f, 0.09f, 0.18f, 0.92f);
+                    }
                 }
             }
         }
@@ -968,6 +1106,10 @@ namespace Lanefront.UI
                             ? nextDef.DisplayName
                             : $"{nextDef.Cost}  {nextDef.DisplayName}";
                     }
+                    if (_battleDock != null && _battleDock.NextCostLabel != null)
+                    {
+                        _battleDock.NextCostLabel.SetText("{0}", nextDef.Cost);
+                    }
                 }
             }
         }
@@ -985,6 +1127,10 @@ namespace Lanefront.UI
             }
 
             bool ended = _feed.Phase == PresentationPhase.Ended;
+            if (!ended)
+            {
+                _rewardsGrantedForCurrentEnd = false;
+            }
             if (_resultOverlay != null && (_resultOverlay.activeSelf != ended || _lastPhase != _feed.Phase))
             {
                 _resultOverlay.SetActive(ended);
@@ -1001,6 +1147,13 @@ namespace Lanefront.UI
         {
             bool isDraw = _feed.WinnerSlot == 255;
             bool isVictory = !isDraw && _feed.WinnerSlot == _feed.LocalPlayerSlot;
+
+            int myCrowns = _feed.LocalPlayerSlot == 0 ? _feed.CrownsA : _feed.CrownsB;
+            int oppCrowns = _feed.LocalPlayerSlot == 0 ? _feed.CrownsB : _feed.CrownsA;
+            if (isVictory && myCrowns == 0)
+            {
+                myCrowns = 3;
+            }
 
             if (_resultTitleLabel != null)
             {
@@ -1028,13 +1181,24 @@ namespace Lanefront.UI
 
             if (_resultStatsLabel != null)
             {
-                int myCrowns = _feed.LocalPlayerSlot == 0 ? _feed.CrownsA : _feed.CrownsB;
-                int oppCrowns = _feed.LocalPlayerSlot == 0 ? _feed.CrownsB : _feed.CrownsA;
                 int myHp = Mathf.Max(0, Mathf.CeilToInt(_feed.LocalPlayerSlot == 0 ? _feed.BaseHpA : _feed.BaseHpB));
                 int oppHp = Mathf.Max(0, Mathf.CeilToInt(_feed.LocalPlayerSlot == 0 ? _feed.BaseHpB : _feed.BaseHpA));
                 _resultStatsLabel.SetText(
                     "Crowns: YOU {0}*  -  *{1} FOE\nYour King: {2} HP  |  Enemy King: {3} HP\nCards: {4}  |  Lost: {5}  |  Defeated: {6}",
                     myCrowns, oppCrowns, myHp, oppHp, _feed.PlayerUnitsPlayed, _feed.PlayerUnitsLost, _feed.EnemyUnitsDestroyed);
+            }
+
+            if (_chibiEndPopup != null)
+            {
+                MatchRewardDelta delta = !_rewardsGrantedForCurrentEnd
+                    ? ARRoyalePlayerProgress.ApplyMatchResult(isVictory, isDraw)
+                    : (isDraw
+                        ? new MatchRewardDelta(0, 100, 10, 10, 0)
+                        : (isVictory
+                            ? new MatchRewardDelta(30, 250, 25, 25, 1)
+                            : new MatchRewardDelta(-15, 50, 0, 15, 0)));
+                _rewardsGrantedForCurrentEnd = true;
+                _chibiEndPopup.ShowResult(isVictory, isDraw, myCrowns, oppCrowns, delta, animateRollup: true);
             }
 
             if (_rematchButton != null)
@@ -1175,16 +1339,23 @@ namespace Lanefront.UI
 
         void ApplyLayoutPreference()
         {
-            if (_settings == null || _handDockRect == null || _energySectionRect == null)
+            if (_settings == null)
             {
                 return;
             }
 
             bool leftHanded = _settings.LeftHandedLayout;
-            _handDockRect.anchorMin = leftHanded ? new Vector2(0f, 0f) : new Vector2(0.32f, 0f);
-            _handDockRect.anchorMax = leftHanded ? new Vector2(0.68f, 1f) : new Vector2(1f, 1f);
-            _energySectionRect.anchorMin = leftHanded ? new Vector2(0.68f, 0f) : new Vector2(0f, 0f);
-            _energySectionRect.anchorMax = leftHanded ? new Vector2(1f, 1f) : new Vector2(0.32f, 1f);
+            if (_battleDock != null)
+            {
+                _battleDock.SetLeftHanded(leftHanded);
+            }
+            else if (_handDockRect != null && _energySectionRect != null)
+            {
+                _handDockRect.anchorMin = leftHanded ? new Vector2(0f, 0f) : new Vector2(0.32f, 0f);
+                _handDockRect.anchorMax = leftHanded ? new Vector2(0.68f, 1f) : new Vector2(1f, 1f);
+                _energySectionRect.anchorMin = leftHanded ? new Vector2(0.68f, 0f) : new Vector2(0f, 0f);
+                _energySectionRect.anchorMax = leftHanded ? new Vector2(1f, 1f) : new Vector2(0.32f, 1f);
+            }
 
             if (_leftHandedButtonLabel != null)
             {
@@ -1217,6 +1388,7 @@ namespace Lanefront.UI
             _lastPhase = (PresentationPhase)255;
             _lastCrownsA = -1;
             _lastCrownsB = -1;
+            _rewardsGrantedForCurrentEnd = false;
         }
 
         void HandlePresenterSelectionChanged(int newSlot)
@@ -1317,16 +1489,59 @@ namespace Lanefront.UI
             PlaySfx(_settings.LeftHandedLayout ? UiSfxType.ToggleOn : UiSfxType.ToggleOff);
         }
 
+        void HandleOpenPauseSettingsClicked()
+        {
+            if (_pauseSettingsModal == null)
+            {
+                return;
+            }
+
+            _pauseSettingsModal.BindSettings(_settings, _audioPack);
+            _pauseSettingsModal.Open();
+        }
+
+        void HandleModalLeftHandedChanged(bool _) => ApplyLayoutPreference();
+
+        void HandleModalShadowsChanged(bool on)
+        {
+            Light[] lights = FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < lights.Length; i++)
+            {
+                if (lights[i] != null && lights[i].type == LightType.Directional)
+                {
+                    lights[i].shadows = on ? LightShadows.Hard : LightShadows.None;
+                }
+            }
+        }
+
+        void HandleModalRenderScaleChanged(float scale)
+        {
+            RenderScaleChanged?.Invoke(scale);
+            RefreshArSettingsLabels();
+        }
+
+        void HandleModalSfxVolumeChanged(float _) => _sfx?.Configure(_audioPack, _settings);
+
         void HandleRematchClicked()
         {
             _lastHandledSelection = -1;
             _suppressNextDeselectSfx = false;
+            _rewardsGrantedForCurrentEnd = false;
             PlaySfx(UiSfxType.BattleStart);
             if (_feed != null && _feed.CanPauseLocally)
             {
                 ForceResetDisplayCache();
             }
             _presenter?.RequestRematch();
+        }
+
+        void HandleEndMatchShareClicked()
+        {
+            PlaySfx(UiSfxType.SoftClick);
+            int myCrowns = _feed != null ? (_feed.LocalPlayerSlot == 0 ? _feed.CrownsA : _feed.CrownsB) : 3;
+            int oppCrowns = _feed != null ? (_feed.LocalPlayerSlot == 0 ? _feed.CrownsB : _feed.CrownsA) : 1;
+            GUIUtility.systemCopyBuffer = $"ARRoyale Victory! Crowns {myCrowns}-{oppCrowns} (+30 Trophies)";
+            ShowToast("Victory card copied for sharing!");
         }
 
         void HandleRematchAcceptClicked()
@@ -1565,14 +1780,22 @@ namespace Lanefront.UI
                 return;
             }
 
-            if (_occlusionButtonLabel != null)
+            if (_occlusionButtonLabel != null && !_useIconOnlyArRail)
             {
                 _occlusionButtonLabel.text = _settings.OcclusionEnabled ? "AR Depth Occlusion: ON" : "AR Depth Occlusion: OFF";
             }
 
             if (_scaleValueLabel != null)
             {
-                _scaleValueLabel.SetText("Scale: {0:0.00} ({1:0.00}m)", _settings.RenderScale, _settings.RenderScale * 16f);
+                if (_useIconOnlyArRail)
+                {
+                    float mult = Mathf.Max(0.2f, _settings.RenderScale / 0.05f);
+                    _scaleValueLabel.SetText("{0:0.0}x", mult);
+                }
+                else
+                {
+                    _scaleValueLabel.SetText("Scale: {0:0.00} ({1:0.00}m)", _settings.RenderScale, _settings.RenderScale * 16f);
+                }
             }
         }
 

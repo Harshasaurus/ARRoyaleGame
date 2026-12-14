@@ -10,8 +10,8 @@ namespace Lanefront.Presentation
         [SerializeField] float _yawDegrees = 0f;
         [SerializeField] float _pitchDegrees = 42f;
         [SerializeField] float _distanceMeters = 1.08f;
-        [SerializeField] float _minDistance = 0.65f;
-        [SerializeField] float _maxDistance = 1.85f;
+        [SerializeField] float _minDistance = 0.28f;
+        [SerializeField] float _maxDistance = 2.60f;
 
         float _shakeTimer;
         float _shakeDuration;
@@ -21,6 +21,26 @@ namespace Lanefront.Presentation
         public float YawDegrees => _yawDegrees;
         public float PitchDegrees => _pitchDegrees;
         public float DistanceMeters => _distanceMeters;
+
+        void Awake()
+        {
+            EnsureEffectiveZoomBounds();
+        }
+
+        void EnsureEffectiveZoomBounds()
+        {
+            if (_minDistance > 0.28f) _minDistance = 0.28f;
+            if (_maxDistance < 2.60f) _maxDistance = 2.60f;
+        }
+
+        /// <summary>Configures wide zoom limits explicitly (used by Editor scene upgraders).</summary>
+        public void SetZoomBounds(float minMeters, float maxMeters)
+        {
+            _minDistance = Mathf.Max(0.15f, minMeters);
+            _maxDistance = Mathf.Max(_minDistance + 0.5f, maxMeters);
+            _distanceMeters = Mathf.Clamp(_distanceMeters, _minDistance, _maxDistance);
+            ApplyTransform();
+        }
 
         void LateUpdate()
         {
@@ -61,8 +81,8 @@ namespace Lanefront.Presentation
         /// <summary>Applies normalized horizontal/vertical drag delta cleanly to orbit yaw and pitch.</summary>
         public void OrbitBy(Vector2 screenDelta)
         {
-            _yawDegrees += screenDelta.x * 0.22f;
-            _pitchDegrees = Mathf.Clamp(_pitchDegrees - screenDelta.y * 0.18f, 22f, 75f);
+            _yawDegrees += screenDelta.x * 0.26f;
+            _pitchDegrees = Mathf.Clamp(_pitchDegrees - screenDelta.y * 0.20f, 15f, 82f);
             ApplyTransform();
         }
 
@@ -73,10 +93,12 @@ namespace Lanefront.Presentation
             ApplyTransform();
         }
 
-        /// <summary>Zooms distance in/out within safe tabletop viewing limits.</summary>
+        /// <summary>Zooms distance in/out within wide tabletop viewing limits.</summary>
         public void ZoomBy(float scrollDelta)
         {
-            _distanceMeters = Mathf.Clamp(_distanceMeters - scrollDelta * 0.08f, _minDistance, _maxDistance);
+            EnsureEffectiveZoomBounds();
+            float step = Mathf.Max(0.06f, _distanceMeters * 0.14f) * scrollDelta;
+            _distanceMeters = Mathf.Clamp(_distanceMeters - step, _minDistance, _maxDistance);
             ApplyTransform();
         }
 

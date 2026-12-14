@@ -121,11 +121,11 @@ namespace Lanefront.UI
 
             if (_orbitCamera != null)
             {
-                _orbitCamera.ZoomBy(normalizedPinchDelta * 5.0f);
+                _orbitCamera.ZoomBy(normalizedPinchDelta * 6.0f);
             }
             else
             {
-                _pinchScaleDelta?.Invoke(normalizedPinchDelta * 0.06f);
+                _pinchScaleDelta?.Invoke(normalizedPinchDelta * 0.08f);
             }
         }
 
@@ -134,7 +134,7 @@ namespace Lanefront.UI
         {
             if (_orbitCamera != null)
             {
-                _orbitCamera.OrbitBy(new Vector2(deltaYawDegrees / 0.22f, -deltaPitchDegrees / 0.18f));
+                _orbitCamera.OrbitBy(new Vector2(deltaYawDegrees / 0.26f, -deltaPitchDegrees / 0.20f));
             }
             else
             {
@@ -437,11 +437,6 @@ namespace Lanefront.UI
             if (es == null)
             {
                 return false;
-            }
-
-            if (es.IsPointerOverGameObject())
-            {
-                return true;
             }
 
             _uiPointerData ??= new PointerEventData(es);

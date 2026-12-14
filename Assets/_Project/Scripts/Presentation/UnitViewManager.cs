@@ -482,7 +482,16 @@ namespace Lanefront.Presentation
             Vector3 targetWorldPos;
             bool hasTarget = false;
 
-            if (view.CombatTargetUnitId != 0 &&
+            if (state.State != UnitState.Attacking)
+            {
+                if (view.CombatTargetUnitId != 0 || view.CombatTargetTower != null)
+                {
+                    view.SetCombatTarget(0, null);
+                }
+            }
+
+            if (state.State == UnitState.Attacking &&
+                view.CombatTargetUnitId != 0 &&
                 _activeById.TryGetValue(view.CombatTargetUnitId, out UnitView tgtUnit) &&
                 tgtUnit != null &&
                 !tgtUnit.IsDying)
@@ -497,7 +506,9 @@ namespace Lanefront.Presentation
                     view.SetCombatTarget(0, null);
                 }
 
-                if (view.CombatTargetTower != null && !view.CombatTargetTower.IsCollapsed)
+                if (state.State == UnitState.Attacking &&
+                    view.CombatTargetTower != null &&
+                    !view.CombatTargetTower.IsCollapsed)
                 {
                     targetWorldPos = view.CombatTargetTower.transform.position;
                     hasTarget = true;
