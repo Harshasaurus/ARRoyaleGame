@@ -539,14 +539,16 @@ namespace Lanefront.Presentation
             }
         }
 
-        /// <summary>Updates base HP label, fill ratio, collapse ruins on destruction, recoil recovery, and billboards HP canvas.</summary>
-        public void UpdateBase(float hp, float maxHp, float deltaTime, Transform cameraTransform)
+        /// <summary>Updates base HP label, fill ratio, collapse ruins on destruction, recoil recovery, and billboards HP canvas. Returns true on the exact frame the tower collapses.</summary>
+        public bool UpdateBase(float hp, float maxHp, float deltaTime, Transform cameraTransform)
         {
             float ratio = maxHp > 0f ? Mathf.Clamp01(hp / maxHp) : 0f;
             bool shouldCollapse = hp <= 0f;
+            bool justCollapsed = false;
             if (_collapsed != shouldCollapse)
             {
                 _collapsed = shouldCollapse;
+                justCollapsed = shouldCollapse;
                 if (_visualGroup != null)
                 {
                     _visualGroup.localScale = shouldCollapse ? new Vector3(1f, 0.18f, 1f) : Vector3.one;
@@ -622,6 +624,8 @@ namespace Lanefront.Presentation
             {
                 _worldCanvas.transform.rotation = cameraTransform.rotation;
             }
+
+            return justCollapsed;
         }
 
         /// <summary>Rotates turret head smoothly toward last attacked world target position and kicks turret barrel recoil.</summary>

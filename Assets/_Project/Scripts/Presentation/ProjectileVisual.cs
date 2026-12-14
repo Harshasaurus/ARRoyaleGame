@@ -29,6 +29,10 @@ namespace Lanefront.Presentation
         public Color ProjectileColor => _color;
         public float WorldScale => _worldScale;
         public float ImpactRadiusSim => _impactRadiusSim;
+        public bool TargetIsTower { get; private set; }
+        public bool TriggerVfxOnArrival { get; private set; }
+        public bool IsFireballSpell { get; private set; }
+        public byte CasterSlot { get; private set; }
         public bool IsFinished => !_active;
 
         /// <summary>Creates a pooled projectile shell template.</summary>
@@ -60,7 +64,11 @@ namespace Lanefront.Presentation
             float duration,
             float arcHeight,
             ProjectileKind kind = ProjectileKind.Bolt,
-            float impactRadiusSim = 0.8f)
+            float impactRadiusSim = 0.8f,
+            bool targetIsTower = false,
+            bool triggerVfxOnArrival = false,
+            bool isFireballSpell = false,
+            byte casterSlot = 0)
         {
             _start = start;
             _end = end;
@@ -71,6 +79,10 @@ namespace Lanefront.Presentation
             _arcHeight = arcHeight * _worldScale;
             Kind = kind;
             _impactRadiusSim = impactRadiusSim;
+            TargetIsTower = targetIsTower;
+            TriggerVfxOnArrival = triggerVfxOnArrival;
+            IsFireballSpell = isFireballSpell;
+            CasterSlot = casterSlot;
             _active = true;
 
             transform.position = start;

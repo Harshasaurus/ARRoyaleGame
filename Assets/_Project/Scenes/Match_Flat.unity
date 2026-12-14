@@ -2762,6 +2762,7 @@ MonoBehaviour:
   _torchControllerComponent: {fileID: 0}
   _arEnvironmentComponent: {fileID: 0}
   _matchAudioPack: {fileID: 11400000, guid: 96188014738f87e409ff00cd83afcaf2, type: 2}
+  _vfxCatalog: {fileID: 11400000, guid: 26dce5f81d13d4f47b37248e9aa60c5b, type: 2}
 --- !u!4 &699433072
 Transform:
   m_ObjectHideFlags: 0

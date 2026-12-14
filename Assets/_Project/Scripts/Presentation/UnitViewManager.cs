@@ -9,18 +9,31 @@ namespace Lanefront.Presentation
     /// <summary>Manages pre-pooled per-archetype 3D UnitViews, ProjectileVisuals, EffectBursts, and 6 Tower BaseViews.</summary>
     public sealed class UnitViewManager
     {
+        struct ActiveSpellZone
+        {
+            public byte Owner;
+            public CardKind Kind;
+            public byte Lane;
+            public float PosS;
+            public float Radius;
+            public float RemainingSeconds;
+        }
+
         const int ArchetypeCount = 9;
 
         readonly BattlefieldMapper _mapper;
+        readonly float _laneSpacing;
         readonly ObjectPool<UnitView>[] _unitPools = new ObjectPool<UnitView>[ArchetypeCount];
         readonly ObjectPool<ProjectileVisual> _projectilePool;
         readonly MatchEffectPool _effectPool;
+        readonly ToyVfxPool _toyVfxPool;
         readonly Dictionary<ushort, UnitView> _activeById = new Dictionary<ushort, UnitView>(SimConstants.MaxUnits);
         readonly List<ushort> _activeIds = new List<ushort>(SimConstants.MaxUnits);
         readonly List<UnitView> _dyingViews = new List<UnitView>(16);
         readonly List<ProjectileVisual> _activeProjectiles = new List<ProjectileVisual>(32);
 
         readonly UnitDefinition[] _unitLookup = new UnitDefinition[16];
+        readonly UnitLayer[] _layerLookup = new UnitLayer[16];
         readonly float[] _speedLookup = new float[16];
         readonly float[] _rangeLookup = new float[16];
         readonly float[] _splashLookup = new float[16];
@@ -28,6 +41,12 @@ namespace Lanefront.Presentation
 
         readonly BaseView[] _kingTowers = new BaseView[2];
         readonly BaseView[,] _sideTowers = new BaseView[2, 2];
+        readonly ActiveSpellZone[] _spellZones = new ActiveSpellZone[SimConstants.MaxSpellZones];
+        int _spellZoneCount;
+        readonly Dictionary<ushort, GameObject> _frostLoopsByUnitId = new Dictionary<ushort, GameObject>(SimConstants.MaxUnits);
+        readonly Dictionary<ushort, GameObject> _rageLoopsByUnitId = new Dictionary<ushort, GameObject>(SimConstants.MaxUnits);
+        float _frostDuration = 4.0f;
+        float _rageDuration = 4.5f;
         readonly InterpolatedUnitState[] _frameStates = new InterpolatedUnitState[SimConstants.MaxUnits];
         readonly float[] _framePathX = new float[SimConstants.MaxUnits];
         readonly float[] _frameLateralSim = new float[SimConstants.MaxUnits];
@@ -40,8 +59,9 @@ namespace Lanefront.Presentation
         OrbitCameraController _orbitCamera;
 
         public int ActiveViewCount => _activeIds.Count;
-        public int ActiveEffectCount => _effectPool.ActiveCount;
-        public int TotalEffectsSpawned => _effectPool.TotalSpawnedCount;
+        public int ActiveEffectCount => _effectPool.ActiveCount + (_toyVfxPool != null ? _toyVfxPool.ActiveCount : 0);
+        public int TotalEffectsSpawned => _effectPool.TotalSpawnedCount + (_toyVfxPool != null ? _toyVfxPool.TotalSpawnedCount : 0);
+        public ToyVfxPool ToyVfxPool => _toyVfxPool;
 
         /// <summary>Returns an active pooled UnitView by simulation unit ID, or null if absent.</summary>
         public UnitView TryGetActiveView(ushort unitId)
@@ -56,9 +76,11 @@ namespace Lanefront.Presentation
             MatchConfig config,
             in MatchRules rules,
             BaseView baseA,
-            BaseView baseB)
+            BaseView baseB,
+            ToyVfxCatalog vfxCatalog = null)
         {
             _mapper = mapper;
+            _laneSpacing = rules.LaneSpacing > 0f ? rules.LaneSpacing : 5.0f;
             _baseRadius = rules.BaseRadius > 0f ? rules.BaseRadius : 1.0f;
             _kingTowers[0] = baseA;
             _kingTowers[1] = baseB;
@@ -68,6 +90,7 @@ namespace Lanefront.Presentation
                 UnitStats u = rules.Units[i];
                 if (u.Id < 16)
                 {
+                    _layerLookup[u.Id] = u.Layer;
                     _speedLookup[u.Id] = u.Speed;
                     _rangeLookup[u.Id] = u.Range;
                     _splashLookup[u.Id] = u.SplashRadius;
@@ -79,9 +102,18 @@ namespace Lanefront.Presentation
                 for (int i = 0; i < config.Cards.Length; i++)
                 {
                     CardDefinition card = config.Cards[i];
-                    if (card != null && card.Unit != null && card.Unit.Id < _unitLookup.Length)
+                    if (card == null) continue;
+                    if (card.Unit != null && card.Unit.Id < _unitLookup.Length)
                     {
                         _unitLookup[card.Unit.Id] = card.Unit;
+                    }
+                    if (card.Kind == CardKind.SpellFrost && card.SpellDuration > 0f)
+                    {
+                        _frostDuration = card.SpellDuration;
+                    }
+                    else if (card.Kind == CardKind.SpellRage && card.SpellDuration > 0f)
+                    {
+                        _rageDuration = card.SpellDuration;
                     }
                 }
             }
@@ -104,6 +136,8 @@ namespace Lanefront.Presentation
             _projectilePool.Prewarm(32);
 
             _effectPool = new MatchEffectPool(poolRoot, initialCapacity: 48);
+            Transform arenaRoot = mapper != null && mapper.BattlefieldRoot != null ? mapper.BattlefieldRoot : poolRoot;
+            _toyVfxPool = new ToyVfxPool(vfxCatalog, arenaRoot);
         }
 
         /// <summary>Registers the 1500 HP left/right lane guard towers cleanly alongside the middle 3000 HP King towers.</summary>
@@ -151,7 +185,20 @@ namespace Lanefront.Presentation
             _activeProjectiles.Clear();
             _stickyLateralByUnitId.Clear();
             _stickyLongByUnitId.Clear();
+            _frostLoopsByUnitId.Clear();
+            _rageLoopsByUnitId.Clear();
+            _spellZoneCount = 0;
             _effectPool.ResetAll();
+            _toyVfxPool?.ResetAll();
+        }
+
+        /// <summary>Spawns TowerCollapse VFX when any side tower or King Tower transitions to 0 HP.</summary>
+        public void NotifyTowerCollapsed(BaseView tower)
+        {
+            if (tower != null)
+            {
+                _toyVfxPool?.PlayAtWorldPos(VfxEventType.TowerCollapse, tower.transform.position);
+            }
         }
 
         /// <summary>Drives attack animations, projectiles, pooled VFX bursts, and SFX directly from Sim events.</summary>
@@ -162,17 +209,20 @@ namespace Lanefront.Presentation
             if (ev.Type == MatchEventType.UnitSpawned)
             {
                 float groundH = _mapper.SampleGroundHeightForLane(ev.Lane, ev.PosS);
-                Vector3 spawnPos = _mapper.SimToWorld(ev.Lane, ev.PosS, groundH + 0.04f);
-                _effectPool.Spawn(EffectBurstKind.SpawnRing, spawnPos, teamColor, _mapper.RenderScale, 0.85f);
+                Vector3 spawnPos = _mapper.SimToWorld(ev.Lane, ev.PosS, groundH);
+                _effectPool.Spawn(EffectBurstKind.SpawnRing, spawnPos + Vector3.up * (0.04f * _mapper.RenderScale), teamColor, _mapper.RenderScale, 0.85f);
+                _toyVfxPool?.PlayAtWorldPos(VfxEventType.TroopSpawnDust, spawnPos);
                 _audio?.PlaySfx(MatchSfxType.SpawnPop);
             }
             else if (ev.Type == MatchEventType.UnitDied)
             {
                 _stickyLateralByUnitId.Remove(ev.UnitId);
                 _stickyLongByUnitId.Remove(ev.UnitId);
+                ReleaseUnitStatusLoops(ev.UnitId);
                 if (_activeById.TryGetValue(ev.UnitId, out UnitView dying))
                 {
                     _effectPool.Spawn(EffectBurstKind.DeathPoof, dying.transform.position, teamColor, _mapper.RenderScale, 0.9f);
+                    _toyVfxPool?.PlayAtWorldPos(VfxEventType.UnitDeath, dying.transform.position);
                     _activeById.Remove(ev.UnitId);
                     RemoveActiveId(ev.UnitId);
                     dying.BeginDeath();
@@ -226,7 +276,7 @@ namespace Lanefront.Presentation
             }
             else if (ev.Type == MatchEventType.SpellCast)
             {
-                Vector3 pos = _mapper.SimToWorld(ev.Lane, ev.PosS, 0.08f);
+                Vector3 pos = _mapper.SimToWorld(ev.Lane, ev.PosS, 0.0f);
                 if (ev.CardOrDefId == 8)
                 {
                     ProjectileVisual meteor = _projectilePool.Rent();
@@ -239,18 +289,27 @@ namespace Lanefront.Presentation
                         duration: 0.24f,
                         arcHeight: 0.35f,
                         kind: ProjectileKind.Splash,
-                        impactRadiusSim: 2.6f);
+                        impactRadiusSim: ev.Value > 0f ? ev.Value : 2.6f,
+                        targetIsTower: false,
+                        triggerVfxOnArrival: true,
+                        isFireballSpell: true,
+                        casterSlot: ev.PlayerSlot);
                     _activeProjectiles.Add(meteor);
                     _audio?.PlaySfx(MatchSfxType.MortarLaunch);
                 }
                 else if (ev.CardOrDefId == 9)
                 {
-                    _effectPool.Spawn(EffectBurstKind.HealBloom, pos, new Color(0.32f, 0.88f, 1.0f, 0.96f), _mapper.RenderScale, 2.8f);
+                    float rad = ev.Value > 0f ? ev.Value : 2.8f;
+                    _effectPool.Spawn(EffectBurstKind.HealBloom, pos, new Color(0.32f, 0.88f, 1.0f, 0.96f), _mapper.RenderScale, rad);
+                    _toyVfxPool?.PlayAtWorldPos(VfxEventType.FrostImpact, pos);
+                    AddSpellZone(ev.PlayerSlot, CardKind.SpellFrost, ev.Lane, ev.PosS, rad, _frostDuration);
                     _audio?.PlaySfx(MatchSfxType.HealChime);
                 }
                 else
                 {
-                    _effectPool.Spawn(EffectBurstKind.SpawnRing, pos, new Color(0.86f, 0.28f, 1.0f, 0.96f), _mapper.RenderScale, 3.0f);
+                    float rad = ev.Value > 0f ? ev.Value : 3.0f;
+                    _effectPool.Spawn(EffectBurstKind.SpawnRing, pos, new Color(0.86f, 0.28f, 1.0f, 0.96f), _mapper.RenderScale, rad);
+                    AddSpellZone(ev.PlayerSlot, CardKind.SpellRage, ev.Lane, ev.PosS, rad, _rageDuration);
                     _audio?.PlaySfx(MatchSfxType.SurgeHorn);
                 }
             }
@@ -303,6 +362,7 @@ namespace Lanefront.Presentation
             }
 
             ComputeLateralOffsets(bufferedCount, deltaTime);
+            StepSpellZones(deltaTime);
 
             for (int i = 0; i < unitCount; i++)
             {
@@ -332,6 +392,7 @@ namespace Lanefront.Presentation
                 view.SetLongitudinalOffsetSim(longSim, freshlyRented);
                 view.SetDesiredFacingYaw(ResolveDesiredLocalYaw(view, in state), freshlyRented);
                 view.UpdatePresentation(_mapper, in state, deltaTime, cameraTransform);
+                UpdateUnitStatusLoops(view, in state);
 
                 if (i == 0)
                 {
@@ -360,6 +421,7 @@ namespace Lanefront.Presentation
 
                 _stickyLateralByUnitId.Remove(uid);
                 _stickyLongByUnitId.Remove(uid);
+                ReleaseUnitStatusLoops(uid);
                 _activeIds.RemoveAt(i);
             }
 
@@ -383,19 +445,36 @@ namespace Lanefront.Presentation
                 pv.StepVisual(deltaTime);
                 if (pv.IsFinished)
                 {
-                    if (pv.Kind == ProjectileKind.Splash)
+                    if (pv.IsFireballSpell)
                     {
                         _effectPool.Spawn(EffectBurstKind.SplashBlast, pv.EndPosition, new Color(1f, 0.52f, 0.14f, 0.95f), pv.WorldScale, pv.ImpactRadiusSim);
+                        _toyVfxPool?.PlayAtWorldPos(VfxEventType.FireballImpact, pv.EndPosition);
+                        TriggerFireballTowerHits(pv.CasterSlot, pv.EndPosition, pv.ImpactRadiusSim);
+                        _audio?.PlaySfx(MatchSfxType.MortarExplosion);
+                        _orbitCamera?.TriggerShake(0.020f, 0.24f);
+                    }
+                    else if (pv.Kind == ProjectileKind.Splash)
+                    {
+                        _effectPool.Spawn(EffectBurstKind.SplashBlast, pv.EndPosition, new Color(1f, 0.52f, 0.14f, 0.95f), pv.WorldScale, pv.ImpactRadiusSim);
+                        if (pv.TriggerVfxOnArrival)
+                        {
+                            _toyVfxPool?.PlayAtWorldPos(pv.TargetIsTower ? VfxEventType.TowerHit : VfxEventType.RangedHit, pv.EndPosition);
+                        }
                         _audio?.PlaySfx(MatchSfxType.MortarExplosion);
                         _orbitCamera?.TriggerShake(0.020f, 0.24f);
                     }
                     else if (pv.Kind == ProjectileKind.Heal)
                     {
                         _effectPool.Spawn(EffectBurstKind.HealBloom, pv.EndPosition, new Color(0.28f, 0.98f, 0.58f, 0.92f), pv.WorldScale, 0.9f);
+                        _toyVfxPool?.PlayAtWorldPos(VfxEventType.HealPulse, pv.EndPosition);
                     }
                     else
                     {
                         _effectPool.Spawn(EffectBurstKind.HitSpark, pv.EndPosition, pv.ProjectileColor, pv.WorldScale, 0.55f);
+                        if (pv.TriggerVfxOnArrival)
+                        {
+                            _toyVfxPool?.PlayAtWorldPos(pv.TargetIsTower ? VfxEventType.TowerHit : VfxEventType.RangedHit, pv.EndPosition);
+                        }
                     }
 
                     _projectilePool.Return(pv);
@@ -404,15 +483,17 @@ namespace Lanefront.Presentation
             }
 
             _effectPool.Step(deltaTime);
+            _toyVfxPool?.Step(deltaTime);
         }
 
         void SpawnAttackVisual(in MatchEvent ev)
         {
             Vector3 startPos;
             bool isTurret = ev.UnitId == SimConstants.BaseAttackerSentinel;
+            bool isAir = !isTurret && ev.CardOrDefId < _layerLookup.Length && _layerLookup[ev.CardOrDefId] == UnitLayer.Air;
             float splashR = !isTurret && ev.CardOrDefId < _splashLookup.Length ? _splashLookup[ev.CardOrDefId] : 0f;
             bool isSplash = splashR > 0f;
-            bool isRanged = isTurret || (ev.CardOrDefId < _rangeLookup.Length && _rangeLookup[ev.CardOrDefId] > 1.8f);
+            bool isRanged = isTurret || (!isAir && ev.CardOrDefId < _rangeLookup.Length && _rangeLookup[ev.CardOrDefId] > 1.8f);
 
             BaseView firingTower = null;
             UnitView attacker = null;
@@ -431,8 +512,9 @@ namespace Lanefront.Presentation
                 return;
             }
 
+            bool targetIsTower = ev.TargetId == SimConstants.BaseTargetSentinel;
             Vector3 endPos;
-            if (ev.TargetId == SimConstants.BaseTargetSentinel)
+            if (targetIsTower)
             {
                 byte enemyOwner = ev.PlayerSlot == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
                 byte targetTowerLane = ev.SubReason == 1 ? SimConstants.KingLaneSentinel : ev.Lane;
@@ -455,6 +537,7 @@ namespace Lanefront.Presentation
 
             if (!isRanged)
             {
+                // Strictly skip hit VFX for melee and air (Skyraider) attacks.
                 _audio?.PlaySfx(MatchSfxType.MeleeHit);
                 return;
             }
@@ -471,7 +554,11 @@ namespace Lanefront.Presentation
                 duration: isSplash ? 0.34f : 0.18f,
                 arcHeight: isSplash ? 2.4f : 0.35f,
                 kind: isSplash ? ProjectileKind.Splash : ProjectileKind.Bolt,
-                impactRadiusSim: isSplash ? Mathf.Max(0.8f, splashR * 0.75f) : 0.65f);
+                impactRadiusSim: isSplash ? Mathf.Max(0.8f, splashR * 0.75f) : 0.65f,
+                targetIsTower: targetIsTower,
+                triggerVfxOnArrival: !isTurret && !isAir,
+                isFireballSpell: false,
+                casterSlot: ev.PlayerSlot);
             _activeProjectiles.Add(pv);
 
             _audio?.PlaySfx(isSplash ? MatchSfxType.MortarLaunch : MatchSfxType.ArrowShot);
@@ -871,9 +958,177 @@ namespace Lanefront.Presentation
             return a.UnitId.CompareTo(b.UnitId);
         }
 
+        void AddSpellZone(byte owner, CardKind kind, byte lane, float posS, float radius, float duration)
+        {
+            int idx = _spellZoneCount;
+            if (_spellZoneCount >= _spellZones.Length)
+            {
+                float minRem = float.MaxValue;
+                idx = 0;
+                for (int i = 0; i < _spellZones.Length; i++)
+                {
+                    if (_spellZones[i].RemainingSeconds < minRem)
+                    {
+                        minRem = _spellZones[i].RemainingSeconds;
+                        idx = i;
+                    }
+                }
+            }
+            else
+            {
+                _spellZoneCount++;
+            }
+
+            _spellZones[idx] = new ActiveSpellZone
+            {
+                Owner = owner,
+                Kind = kind,
+                Lane = lane,
+                PosS = posS,
+                Radius = radius,
+                RemainingSeconds = duration > 0f ? duration : 4.0f,
+            };
+        }
+
+        void StepSpellZones(float deltaTime)
+        {
+            if (deltaTime <= 0f || _spellZoneCount <= 0)
+            {
+                return;
+            }
+
+            for (int i = _spellZoneCount - 1; i >= 0; i--)
+            {
+                _spellZones[i].RemainingSeconds -= deltaTime;
+                if (_spellZones[i].RemainingSeconds <= 0f)
+                {
+                    int last = _spellZoneCount - 1;
+                    if (i != last)
+                    {
+                        _spellZones[i] = _spellZones[last];
+                    }
+                    _spellZoneCount--;
+                }
+            }
+        }
+
+        void UpdateUnitStatusLoops(UnitView view, in InterpolatedUnitState state)
+        {
+            if (_toyVfxPool == null || view == null)
+            {
+                return;
+            }
+
+            bool isChilled = false;
+            bool isRaged = false;
+            for (int i = 0; i < _spellZoneCount; i++)
+            {
+                ActiveSpellZone zone = _spellZones[i];
+                bool isFrost = zone.Kind == CardKind.SpellFrost;
+                bool wantsUnit = isFrost ? (state.Owner != zone.Owner) : (state.Owner == zone.Owner);
+                if (!wantsUnit)
+                {
+                    continue;
+                }
+
+                float ds = state.InterpolatedS - zone.PosS;
+                float dy = (state.Lane - zone.Lane) * _laneSpacing;
+                float rSq = zone.Radius * zone.Radius + 1e-4f;
+                if (ds * ds + dy * dy <= rSq)
+                {
+                    if (isFrost) isChilled = true;
+                    else isRaged = true;
+                }
+            }
+
+            SyncStatusLoop(view.UnitId, view.transform, isChilled, VfxEventType.FrostStatusLoop, _frostLoopsByUnitId);
+            SyncStatusLoop(view.UnitId, view.transform, isRaged, VfxEventType.RageAuraLoop, _rageLoopsByUnitId);
+        }
+
+        void SyncStatusLoop(
+            ushort unitId,
+            Transform unitTransform,
+            bool shouldBeActive,
+            VfxEventType eventType,
+            Dictionary<ushort, GameObject> activeMap)
+        {
+            bool hasLoop = activeMap.TryGetValue(unitId, out GameObject existing) && existing != null && existing.activeSelf;
+            if (shouldBeActive)
+            {
+                if (!hasLoop)
+                {
+                    GameObject loopGo = _toyVfxPool.AttachLoop(eventType, unitTransform, 1.0f);
+                    if (loopGo != null)
+                    {
+                        activeMap[unitId] = loopGo;
+                    }
+                }
+                else
+                {
+                    _toyVfxPool.RefreshLoop(existing, 0.5f);
+                }
+            }
+            else if (activeMap.TryGetValue(unitId, out GameObject stale))
+            {
+                if (stale != null)
+                {
+                    _toyVfxPool.Release(stale);
+                }
+                activeMap.Remove(unitId);
+            }
+        }
+
+        void ReleaseUnitStatusLoops(ushort unitId)
+        {
+            if (_frostLoopsByUnitId.TryGetValue(unitId, out GameObject frostGo))
+            {
+                if (frostGo != null) _toyVfxPool?.Release(frostGo);
+                _frostLoopsByUnitId.Remove(unitId);
+            }
+            if (_rageLoopsByUnitId.TryGetValue(unitId, out GameObject rageGo))
+            {
+                if (rageGo != null) _toyVfxPool?.Release(rageGo);
+                _rageLoopsByUnitId.Remove(unitId);
+            }
+        }
+
+        void TriggerFireballTowerHits(byte casterSlot, Vector3 impactWorldPos, float radiusSim)
+        {
+            if (_toyVfxPool == null || _mapper == null || _mapper.BattlefieldRoot == null)
+            {
+                return;
+            }
+
+            byte enemyOwner = casterSlot == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
+            Vector3 impactLocal = _mapper.BattlefieldRoot.InverseTransformPoint(impactWorldPos);
+            float sideRadius = _baseRadius * SimConstants.SideTowerRadiusScale;
+
+            BaseView king = _kingTowers[enemyOwner];
+            TryTriggerTowerFireballHit(king, impactLocal, radiusSim + _baseRadius);
+            TryTriggerTowerFireballHit(_sideTowers[enemyOwner, 0], impactLocal, radiusSim + sideRadius);
+            TryTriggerTowerFireballHit(_sideTowers[enemyOwner, 1], impactLocal, radiusSim + sideRadius);
+        }
+
+        void TryTriggerTowerFireballHit(BaseView tower, Vector3 impactLocal, float maxDistSim)
+        {
+            if (tower == null || tower.IsCollapsed)
+            {
+                return;
+            }
+
+            Vector3 towerLocal = tower.transform.localPosition;
+            float dx = towerLocal.x - impactLocal.x;
+            float dz = towerLocal.z - impactLocal.z;
+            if (dx * dx + dz * dz <= maxDistSim * maxDistSim)
+            {
+                _toyVfxPool.PlayAtWorldPos(VfxEventType.TowerHit, tower.transform.position + Vector3.up * (0.55f * _mapper.RenderScale));
+            }
+        }
+
         void ReturnUnitToPool(UnitView view)
         {
             if (view == null) return;
+            ReleaseUnitStatusLoops(view.UnitId);
             int poolIdx = view.DefId < ArchetypeCount ? view.DefId : 0;
             _unitPools[poolIdx].Return(view);
         }

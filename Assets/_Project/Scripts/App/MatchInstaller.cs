@@ -33,8 +33,9 @@ namespace Lanefront.App
         [SerializeField] MonoBehaviour _torchControllerComponent;
         [SerializeField] MonoBehaviour _arEnvironmentComponent;
 
-        [Header("Audio")]
+        [Header("Audio & VFX")]
         [SerializeField] MatchAudioPack _matchAudioPack;
+        [SerializeField] ToyVfxCatalog _vfxCatalog;
 
         ISettingsService _settings;
         MatchLaunchOptions _launchOptions;
@@ -86,6 +87,7 @@ namespace Lanefront.App
         public ClientReplica Replica => _replica;
         public BattlefieldMapper Mapper => _mapper;
         public UnitViewManager ViewManager => _viewManager;
+        public ToyVfxCatalog VfxCatalog => _vfxCatalog;
         public MatchHudView HudView => _hudView;
         public ArenaBoardView BoardView => _boardView;
         public ArPlacementPreviewView ArPlacementPreview => _arPlacementPreview;
@@ -145,6 +147,12 @@ namespace Lanefront.App
         public void ConfigureMatchAudio(MatchAudioPack pack)
         {
             _matchAudioPack = pack;
+        }
+
+        /// <summary>Assigns the serialized ToyVfxCatalog cleanly.</summary>
+        public void ConfigureVfxCatalog(ToyVfxCatalog catalog)
+        {
+            _vfxCatalog = catalog;
         }
 
         void Start()
@@ -335,7 +343,7 @@ namespace Lanefront.App
             _replica = new ClientReplica(in _rules);
             _replica.Attach(_matchLink);
 
-            _viewManager = new UnitViewManager(_poolRoot, _mapper, _matchConfig, in _rules, _baseA, _baseB);
+            _viewManager = new UnitViewManager(_poolRoot, _mapper, _matchConfig, in _rules, _baseA, _baseB, _vfxCatalog);
             _viewManager.BindSideTowers(_leftTowerA, _rightTowerA, _leftTowerB, _rightTowerB);
             if (_poolRoot != null)
             {
@@ -497,12 +505,12 @@ namespace Lanefront.App
 
             _baseA?.SetKingAwake(_replica.KingAwakeA);
             _baseB?.SetKingAwake(_replica.KingAwakeB);
-            _baseA?.UpdateBase(_replica.BaseHpA, _replica.BaseMaxHpA, deltaTime, camT);
-            _baseB?.UpdateBase(_replica.BaseHpB, _replica.BaseMaxHpB, deltaTime, camT);
-            _leftTowerA?.UpdateBase(_replica.LeftTowerHpA, _replica.SideTowerMaxHp, deltaTime, camT);
-            _rightTowerA?.UpdateBase(_replica.RightTowerHpA, _replica.SideTowerMaxHp, deltaTime, camT);
-            _leftTowerB?.UpdateBase(_replica.LeftTowerHpB, _replica.SideTowerMaxHp, deltaTime, camT);
-            _rightTowerB?.UpdateBase(_replica.RightTowerHpB, _replica.SideTowerMaxHp, deltaTime, camT);
+            if (_baseA != null && _baseA.UpdateBase(_replica.BaseHpA, _replica.BaseMaxHpA, deltaTime, camT)) _viewManager.NotifyTowerCollapsed(_baseA);
+            if (_baseB != null && _baseB.UpdateBase(_replica.BaseHpB, _replica.BaseMaxHpB, deltaTime, camT)) _viewManager.NotifyTowerCollapsed(_baseB);
+            if (_leftTowerA != null && _leftTowerA.UpdateBase(_replica.LeftTowerHpA, _replica.SideTowerMaxHp, deltaTime, camT)) _viewManager.NotifyTowerCollapsed(_leftTowerA);
+            if (_rightTowerA != null && _rightTowerA.UpdateBase(_replica.RightTowerHpA, _replica.SideTowerMaxHp, deltaTime, camT)) _viewManager.NotifyTowerCollapsed(_rightTowerA);
+            if (_leftTowerB != null && _leftTowerB.UpdateBase(_replica.LeftTowerHpB, _replica.SideTowerMaxHp, deltaTime, camT)) _viewManager.NotifyTowerCollapsed(_leftTowerB);
+            if (_rightTowerB != null && _rightTowerB.UpdateBase(_replica.RightTowerHpB, _replica.SideTowerMaxHp, deltaTime, camT)) _viewManager.NotifyTowerCollapsed(_rightTowerB);
             bool openLeft = _matchLink.LocalPlayerSlot == SimConstants.OwnerA ? _replica.LeftTowerHpB <= 0f : _replica.LeftTowerHpA <= 0f;
             bool openRight = _matchLink.LocalPlayerSlot == SimConstants.OwnerA ? _replica.RightTowerHpB <= 0f : _replica.RightTowerHpA <= 0f;
             _boardView?.UpdatePocketDeployState(openLeft, openRight);

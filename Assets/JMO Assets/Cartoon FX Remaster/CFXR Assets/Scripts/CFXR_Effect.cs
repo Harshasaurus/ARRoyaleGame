@@ -8,10 +8,10 @@
 
 // Use the defines below to globally disable features:
 
-#define DISABLE_CAMERA_SHAKE
-#define DISABLE_LIGHTS
-#define DISABLE_LIGHTS_LINEAR_REMAPPING
-#define DISABLE_CLEAR_BEHAVIOR
+// #define DISABLE_CAMERA_SHAKE
+// #define DISABLE_LIGHTS
+// #define DISABLE_LIGHTS_LINEAR_REMAPPING
+// #define DISABLE_CLEAR_BEHAVIOR
 
 //--------------------------------------------------------------------------------------------------------------------------------
 
