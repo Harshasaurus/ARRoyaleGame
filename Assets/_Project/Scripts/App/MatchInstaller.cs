@@ -221,6 +221,10 @@ namespace Lanefront.App
             }
 
             _presenter?.Dispose();
+            if (_isArMode)
+            {
+                Application.targetFrameRate = 60;
+            }
         }
 
         /// <summary>Constructs and wires every M2 match subsystem cleanly with zero singletons or runtime search.</summary>
@@ -248,12 +252,33 @@ namespace Lanefront.App
             _arEnvController = _arEnvironmentComponent as IArEnvironmentController;
             _rules = MatchConfigBaker.Bake(_matchConfig);
 
-            if (_directionalLight != null)
+            if (_isArMode)
+            {
+                // Option 3: Disable all realtime shadow map passes in AR mode (including secondary FillLight) for mobile GPU speed.
+                Light[] sceneLights = FindObjectsByType<Light>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+                for (int i = 0; i < sceneLights.Length; i++)
+                {
+                    if (sceneLights[i] != null)
+                    {
+                        sceneLights[i].shadows = LightShadows.None;
+                    }
+                }
+            }
+            else if (_directionalLight != null)
             {
                 _directionalLight.shadows = _settings.ShadowsEnabled ? LightShadows.Hard : LightShadows.None;
             }
 
-            _arEnvController?.SetOcclusionEnabled(_settings.OcclusionEnabled);
+            // Option 4: Start every AR match with heavy environment depth occlusion OFF (user can opt-in via the rail Eye button).
+            if (_isArMode && _settings.OcclusionEnabled)
+            {
+                _settings.OcclusionEnabled = false;
+                _settings.Save();
+            }
+            _arEnvController?.SetOcclusionEnabled(false);
+
+            // Option 5: Cap AR GPU cadence to 30 FPS (matching ARCore camera feed) to prevent thermal throttling; keep Flat 3D at 60 FPS.
+            Application.targetFrameRate = _isArMode ? 30 : 60;
 
             _mapper = new BattlefieldMapper(_battlefieldRoot, in _rules, _settings.RenderScale);
             if (_sharedOrigin != null)

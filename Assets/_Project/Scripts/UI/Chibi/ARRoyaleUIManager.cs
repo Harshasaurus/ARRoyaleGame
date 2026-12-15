@@ -276,6 +276,11 @@ namespace Lanefront.UI
 
         void ApplyShadowsToScene(bool enabled)
         {
+            if (SceneManager.GetActiveScene().name == Lanefront.Core.AppScenes.MatchAr)
+            {
+                enabled = false;
+            }
+
             Light lightRef = _sceneDirectionalLight;
             if (lightRef == null)
             {

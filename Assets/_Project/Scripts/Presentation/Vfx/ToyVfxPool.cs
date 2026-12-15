@@ -9,8 +9,10 @@ namespace Lanefront.Presentation
     /// </summary>
     public sealed class ToyVfxPool
     {
-        const int EventTypeCount = 10;
+        const int EventTypeCount = 12;
         const float MinActiveCheckSeconds = 0.10f;
+        const float SpellCircleFadeInSeconds = 0.28f;
+        const float SpellCircleFadeOutSeconds = 0.45f;
 
         sealed class PooledInstance
         {
@@ -18,9 +20,13 @@ namespace Lanefront.Presentation
             public GameObject Root;
             public Transform Transform;
             public ParticleSystem[] ParticleSystems;
+            public Quaternion DefaultLocalRotation;
+            public float BaseScale;
             public float Elapsed;
             public float MaxLifetime;
             public bool IsLoop;
+            public bool SmoothScaleLifecycle;
+            public bool StoppingParticles;
             public bool Active;
         }
 
@@ -103,12 +109,64 @@ namespace Lanefront.Presentation
 
             float scale = Mathf.Max(0.001f, entry.ScaleMultiplier * extraScale);
             inst.Transform.localPosition = localPos;
-            inst.Transform.localRotation = Quaternion.identity;
+            inst.Transform.localRotation = inst.DefaultLocalRotation;
             inst.Transform.localScale = new Vector3(scale, scale, scale);
 
+            inst.BaseScale = scale;
             inst.IsLoop = false;
+            inst.SmoothScaleLifecycle = false;
+            inst.StoppingParticles = false;
             inst.Elapsed = 0f;
             inst.MaxLifetime = entry.FallbackLifetime > 0f ? entry.FallbackLifetime : ComputeMaxLifetime(inst.ParticleSystems);
+            inst.Active = true;
+
+            inst.Root.SetActive(true);
+            RestartParticles(inst.ParticleSystems);
+
+            _active.Add(inst);
+            TotalSpawnedCount++;
+            return inst.Root;
+        }
+
+        /// <summary>
+        /// Spawns a looping pooled VFX at worldPos (parented under Arena Root in local space) lasting durationSeconds.
+        /// Used for persistent spell circles (Frost / Rage) at the drop point.
+        /// </summary>
+        public GameObject PlayLoopAtWorldPos(VfxEventType type, Vector3 worldPos, float durationSeconds, float extraScale = 1f)
+        {
+            if (_catalog == null || !_catalog.TryGetEntry(type, out VfxEntry entry) || entry.Prefab == null)
+            {
+                return null;
+            }
+
+            PooledInstance inst = RentOrCreate(in entry);
+            if (inst == null)
+            {
+                return null;
+            }
+
+            Vector3 localPos = _arenaRoot != null ? _arenaRoot.InverseTransformPoint(worldPos) : worldPos;
+            localPos.y += entry.YOffset;
+
+            if (inst.Transform.parent != _arenaRoot)
+            {
+                inst.Transform.SetParent(_arenaRoot, false);
+            }
+
+            float scale = Mathf.Max(0.001f, entry.ScaleMultiplier * extraScale);
+            inst.Transform.localPosition = localPos;
+            inst.Transform.localRotation = inst.DefaultLocalRotation;
+            float startScale = scale * 0.15f;
+            inst.Transform.localScale = new Vector3(startScale, startScale, startScale);
+
+            inst.BaseScale = scale;
+            inst.IsLoop = true;
+            inst.SmoothScaleLifecycle = true;
+            inst.StoppingParticles = false;
+            inst.Elapsed = 0f;
+            inst.MaxLifetime = durationSeconds > 0f
+                ? durationSeconds
+                : (entry.FallbackLifetime > 0f ? entry.FallbackLifetime : 4.0f);
             inst.Active = true;
 
             inst.Root.SetActive(true);
@@ -144,10 +202,13 @@ namespace Lanefront.Presentation
 
             float scale = Mathf.Max(0.001f, entry.ScaleMultiplier);
             inst.Transform.localPosition = new Vector3(0f, entry.YOffset, 0f);
-            inst.Transform.localRotation = Quaternion.identity;
+            inst.Transform.localRotation = inst.DefaultLocalRotation;
             inst.Transform.localScale = new Vector3(scale, scale, scale);
 
+            inst.BaseScale = scale;
             inst.IsLoop = true;
+            inst.SmoothScaleLifecycle = false;
+            inst.StoppingParticles = false;
             inst.Elapsed = 0f;
             inst.MaxLifetime = durationSeconds > 0f
                 ? durationSeconds
@@ -210,6 +271,29 @@ namespace Lanefront.Presentation
                 }
 
                 inst.Elapsed += deltaTime;
+                if (inst.SmoothScaleLifecycle && inst.Transform != null)
+                {
+                    float remaining = inst.MaxLifetime - inst.Elapsed;
+                    float scaleFactor = 1f;
+                    if (inst.Elapsed < SpellCircleFadeInSeconds)
+                    {
+                        scaleFactor = Mathf.SmoothStep(0.15f, 1f, Mathf.Clamp01(inst.Elapsed / SpellCircleFadeInSeconds));
+                    }
+                    else if (remaining < SpellCircleFadeOutSeconds)
+                    {
+                        if (!inst.StoppingParticles)
+                        {
+                            inst.StoppingParticles = true;
+                            StopEmittingParticles(inst.ParticleSystems);
+                        }
+                        float outT = Mathf.Clamp01(remaining / SpellCircleFadeOutSeconds);
+                        scaleFactor = Mathf.SmoothStep(0.05f, 1f, outT);
+                    }
+
+                    float s = Mathf.Max(0.0005f, inst.BaseScale * scaleFactor);
+                    inst.Transform.localScale = new Vector3(s, s, s);
+                }
+
                 bool deactivatedBySelf = !inst.Root.activeSelf;
                 bool expired = inst.Elapsed >= inst.MaxLifetime;
                 bool finishedOneShot = !inst.IsLoop && inst.Elapsed >= MinActiveCheckSeconds && !IsAnyParticleAlive(inst.ParticleSystems);
@@ -291,6 +375,7 @@ namespace Lanefront.Presentation
                 Root = go,
                 Transform = go.transform,
                 ParticleSystems = systems,
+                DefaultLocalRotation = go.transform.localRotation,
                 Active = false,
             };
 
@@ -354,6 +439,23 @@ namespace Lanefront.Presentation
                 if (ps != null)
                 {
                     ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                }
+            }
+        }
+
+        static void StopEmittingParticles(ParticleSystem[] systems)
+        {
+            if (systems == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < systems.Length; i++)
+            {
+                ParticleSystem ps = systems[i];
+                if (ps != null)
+                {
+                    ps.Stop(false, ParticleSystemStopBehavior.StopEmitting);
                 }
             }
         }

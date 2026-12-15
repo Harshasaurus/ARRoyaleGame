@@ -192,6 +192,23 @@ namespace Lanefront.Sim
             worldX = laneX;
             worldS = posS;
 
+            float sideOffset = MathF.Min(SimConstants.SideTowerOffsetS, Rules.LaneLength * 0.25f);
+            float sideRadius = Rules.BaseRadius * SimConstants.SideTowerRadiusScale;
+            float kingStopOffset = Rules.BaseRadius;
+            if (owner == SimConstants.OwnerA && posS < sideOffset)
+            {
+                float t = sideOffset > 1e-4f ? Math.Clamp(posS / sideOffset, 0f, 1f) : 1f;
+                worldX = laneX * t;
+                return;
+            }
+
+            if (owner == SimConstants.OwnerB && posS > Rules.LaneLength - sideOffset)
+            {
+                float t = sideOffset > 1e-4f ? Math.Clamp((Rules.LaneLength - posS) / sideOffset, 0f, 1f) : 1f;
+                worldX = laneX * t;
+                return;
+            }
+
             byte enemyOwner = owner == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
             int sideIdx = GetSideTowerIndex(enemyOwner, lane);
             if (sideIdx < 0 || SideTowers[sideIdx].Hp > 0f)
@@ -199,9 +216,6 @@ namespace Lanefront.Sim
                 return;
             }
 
-            float sideOffset = MathF.Min(SimConstants.SideTowerOffsetS, Rules.LaneLength * 0.25f);
-            float sideRadius = Rules.BaseRadius * SimConstants.SideTowerRadiusScale;
-            float kingStopOffset = Rules.BaseRadius;
             if (owner == SimConstants.OwnerA)
             {
                 float turnStartS = Rules.LaneLength - sideOffset - sideRadius;
@@ -268,7 +282,7 @@ namespace Lanefront.Sim
                 int enemySide = GetSideTowerIndex(SimConstants.OwnerB, lane);
                 if (enemySide >= 0 && SideTowers[enemySide].Hp <= 0f)
                 {
-                    maxS = MathF.Min(Rules.LaneLength - 2.0f, Rules.DeployZoneMaxA + SimConstants.PocketDeployExtensionS);
+                    maxS = MathF.Min(Rules.LaneLength - 0.25f, Rules.DeployZoneMaxA + SimConstants.PocketDeployExtensionS);
                 }
             }
             else
@@ -278,7 +292,7 @@ namespace Lanefront.Sim
                 int enemySide = GetSideTowerIndex(SimConstants.OwnerA, lane);
                 if (enemySide >= 0 && SideTowers[enemySide].Hp <= 0f)
                 {
-                    minS = MathF.Max(2.0f, Rules.DeployZoneMinB - SimConstants.PocketDeployExtensionS);
+                    minS = MathF.Max(0.25f, Rules.DeployZoneMinB - SimConstants.PocketDeployExtensionS);
                 }
             }
         }

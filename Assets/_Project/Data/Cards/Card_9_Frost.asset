@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Lanefront.Data::Lanefront.Data.CardDefinition
   Id: 9
   DisplayName: Frost
-  ShortRoleDescription: 50% chill slow zone (4s)
+  ShortRoleDescription: 50% chill slow zone (6s)
   Cost: 3
   Kind: 2
   Unit: {fileID: 0}
@@ -22,6 +22,6 @@ MonoBehaviour:
   SpawnSpacing: 0
   SpellRadius: 2.8
   SpellPower: 0.5
-  SpellDuration: 4
+  SpellDuration: 6
   Icon: {fileID: 21300000, guid: 7a06b437387a8524488d7fdd3dc8f8c9, type: 3}
   AccentColor: {r: 0.28, g: 0.84, b: 1, a: 1}

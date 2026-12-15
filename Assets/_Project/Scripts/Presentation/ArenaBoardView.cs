@@ -150,11 +150,11 @@ namespace Lanefront.Presentation
             {
                 if (_localPlayerSlot == SimConstants.OwnerA)
                 {
-                    maxS = Mathf.Min(_laneLength - 0.5f, _baseZoneMax + SimConstants.PocketDeployExtensionS);
+                    maxS = Mathf.Min(_laneLength - 0.25f, _baseZoneMax + SimConstants.PocketDeployExtensionS);
                 }
                 else
                 {
-                    minS = Mathf.Max(0.5f, _baseZoneMin - SimConstants.PocketDeployExtensionS);
+                    minS = Mathf.Max(0.25f, _baseZoneMin - SimConstants.PocketDeployExtensionS);
                 }
             }
 

@@ -17,11 +17,16 @@ namespace Lanefront.AR
         static readonly Color BaseEquatorAmbient = new Color(0.68f, 0.72f, 0.78f);
         static readonly Color BaseGroundAmbient = new Color(0.44f, 0.42f, 0.40f);
 
+        const float AmbientUpdateIntervalSeconds = 0.15f;
+
         float _targetIntensity = 1.45f;
         float _targetAmbientScale = 1.0f;
+        float _currentAmbientScale = 1.0f;
         Color _targetColor = new Color(1f, 0.97f, 0.92f);
         Quaternion _targetRotation = Quaternion.Euler(52f, -28f, 0f);
         bool _hasLiveEstimate;
+        bool _dirtyEstimate;
+        float _updateAccum;
 
         /// <summary>Assigns ARCameraManager and directional scene light cleanly from setup scripts.</summary>
         public void Configure(ARCameraManager cameraManager, Light directionalLight)
@@ -54,16 +59,39 @@ namespace Lanefront.AR
 
         void Update()
         {
-            if (!_hasLiveEstimate || _directionalLight == null)
+            if (!_hasLiveEstimate || !_dirtyEstimate || _directionalLight == null)
             {
                 return;
             }
 
-            float t = Mathf.Clamp01(Time.unscaledDeltaTime * _smoothing);
+            _updateAccum += Time.unscaledDeltaTime;
+            if (_updateAccum < AmbientUpdateIntervalSeconds)
+            {
+                return;
+            }
+
+            float stepDt = _updateAccum;
+            _updateAccum = 0f;
+
+            float t = Mathf.Clamp01(stepDt * _smoothing);
             _directionalLight.intensity = Mathf.Lerp(_directionalLight.intensity, _targetIntensity, t);
             _directionalLight.color = Color.Lerp(_directionalLight.color, _targetColor, t);
             _directionalLight.transform.rotation = Quaternion.Slerp(_directionalLight.transform.rotation, _targetRotation, t);
-            ApplyAmbientLighting(_targetAmbientScale);
+
+            if (Mathf.Abs(_currentAmbientScale - _targetAmbientScale) > 0.004f)
+            {
+                _currentAmbientScale = Mathf.Lerp(_currentAmbientScale, _targetAmbientScale, t);
+                ApplyAmbientLighting(_currentAmbientScale);
+            }
+
+            bool converged =
+                Mathf.Abs(_directionalLight.intensity - _targetIntensity) < 0.005f &&
+                Mathf.Abs(_currentAmbientScale - _targetAmbientScale) <= 0.004f &&
+                Quaternion.Angle(_directionalLight.transform.rotation, _targetRotation) < 0.25f;
+            if (converged)
+            {
+                _dirtyEstimate = false;
+            }
         }
 
         void OnCameraFrameReceived(ARCameraFrameEventArgs args)
@@ -114,6 +142,11 @@ namespace Lanefront.AR
                     _targetRotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
                     _hasLiveEstimate = true;
                 }
+            }
+
+            if (_hasLiveEstimate)
+            {
+                _dirtyEstimate = true;
             }
         }
 

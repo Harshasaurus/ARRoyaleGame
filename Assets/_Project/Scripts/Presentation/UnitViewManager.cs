@@ -34,10 +34,13 @@ namespace Lanefront.Presentation
 
         readonly UnitDefinition[] _unitLookup = new UnitDefinition[16];
         readonly UnitLayer[] _layerLookup = new UnitLayer[16];
+        readonly TargetMask[] _targetsLookup = new TargetMask[16];
         readonly float[] _speedLookup = new float[16];
         readonly float[] _rangeLookup = new float[16];
         readonly float[] _splashLookup = new float[16];
         readonly bool[] _seenIds = new bool[65536];
+        readonly float _laneLength;
+        int _lastBufferedCount;
 
         readonly BaseView[] _kingTowers = new BaseView[2];
         readonly BaseView[,] _sideTowers = new BaseView[2, 2];
@@ -45,7 +48,7 @@ namespace Lanefront.Presentation
         int _spellZoneCount;
         readonly Dictionary<ushort, GameObject> _frostLoopsByUnitId = new Dictionary<ushort, GameObject>(SimConstants.MaxUnits);
         readonly Dictionary<ushort, GameObject> _rageLoopsByUnitId = new Dictionary<ushort, GameObject>(SimConstants.MaxUnits);
-        float _frostDuration = 4.0f;
+        float _frostDuration = 6.0f;
         float _rageDuration = 4.5f;
         readonly InterpolatedUnitState[] _frameStates = new InterpolatedUnitState[SimConstants.MaxUnits];
         readonly float[] _framePathX = new float[SimConstants.MaxUnits];
@@ -81,6 +84,7 @@ namespace Lanefront.Presentation
         {
             _mapper = mapper;
             _laneSpacing = rules.LaneSpacing > 0f ? rules.LaneSpacing : 5.0f;
+            _laneLength = rules.LaneLength > 0f ? rules.LaneLength : 16.0f;
             _baseRadius = rules.BaseRadius > 0f ? rules.BaseRadius : 1.0f;
             _kingTowers[0] = baseA;
             _kingTowers[1] = baseB;
@@ -91,6 +95,7 @@ namespace Lanefront.Presentation
                 if (u.Id < 16)
                 {
                     _layerLookup[u.Id] = u.Layer;
+                    _targetsLookup[u.Id] = u.Targets;
                     _speedLookup[u.Id] = u.Speed;
                     _rangeLookup[u.Id] = u.Range;
                     _splashLookup[u.Id] = u.SplashRadius;
@@ -280,14 +285,20 @@ namespace Lanefront.Presentation
                 if (ev.CardOrDefId == 8)
                 {
                     ProjectileVisual meteor = _projectilePool.Rent();
-                    Vector3 skyStart = pos + new Vector3(0f, 3.8f * _mapper.RenderScale, -1.6f * _mapper.RenderScale);
+                    BaseView mainTower = ResolveTowerView(ev.PlayerSlot, SimConstants.KingLaneSentinel);
+                    Vector3 towerStart = mainTower != null
+                        ? mainTower.TurretMuzzleWorldPosition
+                        : _mapper.SimToWorld(
+                            SimConstants.KingLaneSentinel,
+                            ev.PlayerSlot == SimConstants.OwnerA ? 0.5f : _laneLength - 0.5f,
+                            1.35f);
                     meteor.Launch(
-                        skyStart,
+                        towerStart,
                         pos,
                         new Color(1.0f, 0.42f, 0.08f),
                         _mapper.RenderScale,
-                        duration: 0.24f,
-                        arcHeight: 0.35f,
+                        duration: 0.42f,
+                        arcHeight: 2.25f,
                         kind: ProjectileKind.Splash,
                         impactRadiusSim: ev.Value > 0f ? ev.Value : 2.6f,
                         targetIsTower: false,
@@ -302,6 +313,7 @@ namespace Lanefront.Presentation
                     float rad = ev.Value > 0f ? ev.Value : 2.8f;
                     _effectPool.Spawn(EffectBurstKind.HealBloom, pos, new Color(0.32f, 0.88f, 1.0f, 0.96f), _mapper.RenderScale, rad);
                     _toyVfxPool?.PlayAtWorldPos(VfxEventType.FrostImpact, pos);
+                    _toyVfxPool?.PlayLoopAtWorldPos(VfxEventType.FrostZoneCircle, pos, _frostDuration, rad / 2.8f);
                     AddSpellZone(ev.PlayerSlot, CardKind.SpellFrost, ev.Lane, ev.PosS, rad, _frostDuration);
                     _audio?.PlaySfx(MatchSfxType.HealChime);
                 }
@@ -309,6 +321,7 @@ namespace Lanefront.Presentation
                 {
                     float rad = ev.Value > 0f ? ev.Value : 3.0f;
                     _effectPool.Spawn(EffectBurstKind.SpawnRing, pos, new Color(0.86f, 0.28f, 1.0f, 0.96f), _mapper.RenderScale, rad);
+                    _toyVfxPool?.PlayLoopAtWorldPos(VfxEventType.RageZoneCircle, pos, _rageDuration, rad / 3.0f);
                     AddSpellZone(ev.PlayerSlot, CardKind.SpellRage, ev.Lane, ev.PosS, rad, _rageDuration);
                     _audio?.PlaySfx(MatchSfxType.SurgeHorn);
                 }
@@ -355,6 +368,7 @@ namespace Lanefront.Presentation
             debugWorldPos = Vector3.zero;
 
             int bufferedCount = Mathf.Min(unitCount, _frameStates.Length);
+            _lastBufferedCount = bufferedCount;
             for (int i = 0; i < bufferedCount; i++)
             {
                 _frameStates[i] = unitGetter(i);
@@ -470,9 +484,9 @@ namespace Lanefront.Presentation
                     }
                     else
                     {
-                        _effectPool.Spawn(EffectBurstKind.HitSpark, pv.EndPosition, pv.ProjectileColor, pv.WorldScale, 0.55f);
                         if (pv.TriggerVfxOnArrival)
                         {
+                            _effectPool.Spawn(EffectBurstKind.HitSpark, pv.EndPosition, pv.ProjectileColor, pv.WorldScale, 0.55f);
                             _toyVfxPool?.PlayAtWorldPos(pv.TargetIsTower ? VfxEventType.TowerHit : VfxEventType.RangedHit, pv.EndPosition);
                         }
                     }
@@ -556,7 +570,7 @@ namespace Lanefront.Presentation
                 kind: isSplash ? ProjectileKind.Splash : ProjectileKind.Bolt,
                 impactRadiusSim: isSplash ? Mathf.Max(0.8f, splashR * 0.75f) : 0.65f,
                 targetIsTower: targetIsTower,
-                triggerVfxOnArrival: !isTurret && !isAir,
+                triggerVfxOnArrival: !isTurret && !isAir && isSplash,
                 isFireballSpell: false,
                 casterSlot: ev.PlayerSlot);
             _activeProjectiles.Add(pv);
@@ -608,7 +622,12 @@ namespace Lanefront.Presentation
                     }
 
                     BaseView nextTower = ResolveNextOrClosestAliveTower(state.Owner, state.Lane, view.transform.position);
-                    if (nextTower != null)
+                    if (TryResolveAggroTargetWorldPos(in state, out Vector3 aggroWorldPos))
+                    {
+                        targetWorldPos = aggroWorldPos;
+                        hasTarget = true;
+                    }
+                    else if (nextTower != null)
                     {
                         targetWorldPos = nextTower.transform.position;
                         hasTarget = true;
@@ -644,6 +663,71 @@ namespace Lanefront.Presentation
             }
 
             return Mathf.Atan2(localDir.x, localDir.z) * Mathf.Rad2Deg;
+        }
+
+        bool TryResolveAggroTargetWorldPos(in InterpolatedUnitState state, out Vector3 targetWorldPos)
+        {
+            targetWorldPos = Vector3.zero;
+            if (state.Layer == UnitLayer.Air || state.DefId >= _targetsLookup.Length)
+            {
+                return false;
+            }
+
+            TargetMask mask = _targetsLookup[state.DefId];
+            if (mask == TargetMask.None)
+            {
+                return false;
+            }
+
+            float halfS = _laneLength * 0.5f;
+            float bestDist = float.MaxValue;
+            UnitView bestView = null;
+
+            for (int i = 0; i < _lastBufferedCount; i++)
+            {
+                InterpolatedUnitState cand = _frameStates[i];
+                if (cand.Owner == state.Owner)
+                {
+                    continue;
+                }
+
+                bool matchesLayer = cand.Layer == UnitLayer.Ground
+                    ? (mask & TargetMask.Ground) != 0
+                    : (mask & TargetMask.Air) != 0;
+                if (!matchesLayer)
+                {
+                    continue;
+                }
+
+                bool sameLane = cand.Lane == state.Lane;
+                bool nearOwnKing = state.Owner == SimConstants.OwnerA ? cand.InterpolatedS <= 2.8f : cand.InterpolatedS >= _laneLength - 2.8f;
+                if (!sameLane && !nearOwnKing)
+                {
+                    continue;
+                }
+
+                float dist = Mathf.Abs(cand.InterpolatedS - state.InterpolatedS);
+                bool onOwnHalf = state.Owner == SimConstants.OwnerA ? cand.InterpolatedS <= halfS + 0.5f : cand.InterpolatedS >= halfS - 0.5f;
+                float effectiveAggro = onOwnHalf ? 5.5f : 3.5f;
+                if (dist > effectiveAggro)
+                {
+                    continue;
+                }
+
+                if (dist < bestDist && _activeById.TryGetValue(cand.UnitId, out UnitView candView) && candView != null && !candView.IsDying)
+                {
+                    bestDist = dist;
+                    bestView = candView;
+                }
+            }
+
+            if (bestView != null)
+            {
+                targetWorldPos = bestView.GetVisualWorldPosition();
+                return true;
+            }
+
+            return false;
         }
 
         BaseView ResolveNextOrClosestAliveTower(byte attackerOwner, byte lane, Vector3 fromWorldPos)
@@ -695,6 +779,19 @@ namespace Lanefront.Presentation
         {
             float centerLane = (_mapper.LaneCount - 1) * 0.5f;
             float laneX = (lane - centerLane) * _mapper.LaneSpacing;
+            float sideOffset = Mathf.Min(SimConstants.SideTowerOffsetS, _mapper.LaneLength * 0.25f);
+            if (owner == SimConstants.OwnerA && interpS < sideOffset)
+            {
+                float t = sideOffset > 1e-4f ? Mathf.Clamp01(interpS / sideOffset) : 1f;
+                return laneX * t;
+            }
+
+            if (owner == SimConstants.OwnerB && interpS > _mapper.LaneLength - sideOffset)
+            {
+                float t = sideOffset > 1e-4f ? Mathf.Clamp01((_mapper.LaneLength - interpS) / sideOffset) : 1f;
+                return laneX * t;
+            }
+
             byte enemyOwner = owner == SimConstants.OwnerA ? SimConstants.OwnerB : SimConstants.OwnerA;
             BaseView enemySide = lane < 2 ? _sideTowers[enemyOwner, lane] : null;
             if (enemySide == null || !enemySide.IsCollapsed)
@@ -702,7 +799,6 @@ namespace Lanefront.Presentation
                 return laneX;
             }
 
-            float sideOffset = Mathf.Min(SimConstants.SideTowerOffsetS, _mapper.LaneLength * 0.25f);
             float sideRadius = _baseRadius * SimConstants.SideTowerRadiusScale;
             float kingStopOffset = _baseRadius;
             if (owner == SimConstants.OwnerA)

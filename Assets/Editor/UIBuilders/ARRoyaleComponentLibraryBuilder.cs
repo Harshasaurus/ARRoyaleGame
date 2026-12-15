@@ -686,8 +686,9 @@ namespace Lanefront.App.Editor.UIBuilders
             if (theme.DisplayBadgeNumbersMaterial != null) costLbl.fontSharedMaterial = theme.DisplayBadgeNumbersMaterial;
             else if (theme.DisplayOutlinedMaterial != null) costLbl.fontSharedMaterial = theme.DisplayOutlinedMaterial;
             StretchFull(costLbl.rectTransform);
-            costLbl.rectTransform.offsetMin = new Vector2(0f, -2f);
-            costLbl.rectTransform.offsetMax = new Vector2(0f, -16f);
+            costLbl.rectTransform.offsetMin = new Vector2(0f, -4f);
+            costLbl.rectTransform.offsetMax = new Vector2(0f, -19f);
+            costLbl.margin = new Vector4(0f, 2f, 0f, 0f);
 
             // Top-Right Green Checkmark Badge
             var chkGo = new GameObject("CheckBadge", typeof(RectTransform), typeof(Image));
@@ -833,8 +834,9 @@ namespace Lanefront.App.Editor.UIBuilders
             if (theme.DisplayBadgeNumbersMaterial != null) energyNumLbl.fontSharedMaterial = theme.DisplayBadgeNumbersMaterial;
             else if (theme.DisplayOutlinedMaterial != null) energyNumLbl.fontSharedMaterial = theme.DisplayOutlinedMaterial;
             StretchFull(energyNumLbl.rectTransform);
-            energyNumLbl.rectTransform.offsetMin = new Vector2(0f, -2f);
-            energyNumLbl.rectTransform.offsetMax = new Vector2(0f, -16f);
+            energyNumLbl.rectTransform.offsetMin = new Vector2(0f, -4f);
+            energyNumLbl.rectTransform.offsetMax = new Vector2(0f, -20f);
+            energyNumLbl.margin = new Vector4(0f, 2f, 0f, 0f);
             energyNumLbl.textWrappingMode = TextWrappingModes.NoWrap;
 
             var trackGo = new GameObject("EnergyBarBg", typeof(RectTransform), typeof(Image), typeof(HorizontalLayoutGroup));
@@ -983,8 +985,9 @@ namespace Lanefront.App.Editor.UIBuilders
             if (theme.DisplayBadgeNumbersMaterial != null) nextCostLbl.fontSharedMaterial = theme.DisplayBadgeNumbersMaterial;
             else if (theme.DisplayOutlinedMaterial != null) nextCostLbl.fontSharedMaterial = theme.DisplayOutlinedMaterial;
             StretchFull(nextCostLbl.rectTransform);
-            nextCostLbl.rectTransform.offsetMin = new Vector2(0f, -1f);
-            nextCostLbl.rectTransform.offsetMax = new Vector2(0f, -10f);
+            nextCostLbl.rectTransform.offsetMin = new Vector2(0f, -3f);
+            nextCostLbl.rectTransform.offsetMax = new Vector2(0f, -13f);
+            nextCostLbl.margin = new Vector4(0f, 1.5f, 0f, 0f);
 
             BattleDock dock = root.GetComponent<BattleDock>();
             dock.BindReferences(
@@ -1111,8 +1114,9 @@ namespace Lanefront.App.Editor.UIBuilders
             if (theme.DisplayBadgeNumbersMaterial != null) costLbl.fontSharedMaterial = theme.DisplayBadgeNumbersMaterial;
             else if (theme.DisplayOutlinedMaterial != null) costLbl.fontSharedMaterial = theme.DisplayOutlinedMaterial;
             StretchFull(costLbl.rectTransform);
-            costLbl.rectTransform.offsetMin = new Vector2(0f, -2f);
-            costLbl.rectTransform.offsetMax = new Vector2(0f, -13f);
+            costLbl.rectTransform.offsetMin = new Vector2(0f, -4f);
+            costLbl.rectTransform.offsetMax = new Vector2(0f, -16f);
+            costLbl.margin = new Vector4(0f, 2f, 0f, 0f);
             costLbl.textWrappingMode = TextWrappingModes.NoWrap;
 
             var slot = go.GetComponent<CardSlotView>();

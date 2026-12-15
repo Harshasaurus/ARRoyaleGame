@@ -425,7 +425,7 @@ namespace Lanefront.App.Editor.UIBuilders
             hdrSub.rectTransform.offsetMax = new Vector2(-22f, 0f);
             hdrSub.textWrappingMode = TextWrappingModes.NoWrap;
 
-            GameObject backGo = InstantiateToyButton("BackToBattleButton", topRt, ToyButtonVariant.Cream, theme.IconBack, "Battle", theme, new Vector2(186f, 76f));
+            GameObject backGo = InstantiateToyButton("BackToBattleButton", topRt, ToyButtonVariant.Cream, theme.IconBack, "Battle", theme, new Vector2(186f, 82f));
             RectTransform bkRt = backGo.GetComponent<RectTransform>();
             bkRt.anchorMin = new Vector2(1f, 0.5f);
             bkRt.anchorMax = new Vector2(1f, 0.5f);
@@ -494,9 +494,13 @@ namespace Lanefront.App.Editor.UIBuilders
             TMP_Text flatLbl = CreateTmp("Label", flatPill, "Flat 3D", 17f, theme.DisplayFont, Color.white, TextAlignmentOptions.Center);
             if (theme.DisplayOutlinedMaterial != null) flatLbl.fontSharedMaterial = theme.DisplayOutlinedMaterial;
             StretchFull(flatLbl.rectTransform);
-            flatLbl.rectTransform.offsetMin = new Vector2(38f, 4f);
-            flatLbl.rectTransform.offsetMax = new Vector2(-10f, 0f);
+            flatLbl.rectTransform.offsetMin = new Vector2(36f, 0f);
+            flatLbl.rectTransform.offsetMax = new Vector2(-8f, 0f);
+            flatLbl.margin = new Vector4(0f, 2f, 0f, 0f);
             flatLbl.textWrappingMode = TextWrappingModes.NoWrap;
+            flatLbl.enableAutoSizing = true;
+            flatLbl.fontSizeMin = 12f;
+            flatLbl.fontSizeMax = 17f;
 
             RectTransform arPill = CreateSlicedImage("ArPill", arenaTrack, theme.SlotInset, new Color(1f, 1f, 1f, 0.01f));
             arPill.GetComponent<Image>().pixelsPerUnitMultiplier = 1.65f;
@@ -507,9 +511,13 @@ namespace Lanefront.App.Editor.UIBuilders
             TMP_Text arLbl = CreateTmp("Label", arPill, "AR Table", 17f, theme.DisplayFont, theme.MutedSubtext, TextAlignmentOptions.Center);
             if (theme.DisplayCleanPlumMaterial != null) arLbl.fontSharedMaterial = theme.DisplayCleanPlumMaterial;
             StretchFull(arLbl.rectTransform);
-            arLbl.rectTransform.offsetMin = new Vector2(4f, 4f);
-            arLbl.rectTransform.offsetMax = new Vector2(-4f, 0f);
+            arLbl.rectTransform.offsetMin = new Vector2(6f, 0f);
+            arLbl.rectTransform.offsetMax = new Vector2(-6f, 0f);
+            arLbl.margin = new Vector4(0f, 2f, 0f, 0f);
             arLbl.textWrappingMode = TextWrappingModes.NoWrap;
+            arLbl.enableAutoSizing = true;
+            arLbl.fontSizeMin = 12f;
+            arLbl.fontSizeMax = 17f;
 
             // Perforated Dashed Room Code Ticket (Image.Type.Simple at crisp 736x168 native resolution so dashes stay uniform!)
             RectTransform ticketRt = CreateSlicedImage("RoomCodeBanner", leftPanelRt, theme.TicketDashed, Color.white);
@@ -549,12 +557,12 @@ namespace Lanefront.App.Editor.UIBuilders
             copyBtn.targetGraphic = copyBg;
             copyBtn.transition = Selectable.Transition.None;
             RectTransform copyIcoRt = CreateImage("Icon", copyRt, theme.IconCopy);
-            copyIcoRt.anchorMin = new Vector2(0.5f, 0.64f);
-            copyIcoRt.anchorMax = new Vector2(0.5f, 0.64f);
+            copyIcoRt.anchorMin = new Vector2(0.5f, 0.67f);
+            copyIcoRt.anchorMax = new Vector2(0.5f, 0.67f);
             copyIcoRt.sizeDelta = new Vector2(40f, 40f);
             TMP_Text copyTxt = CreateTmp("Label", copyRt, "Copy", 18f, theme.DisplayFont, Color.white, TextAlignmentOptions.Center);
-            copyTxt.rectTransform.anchorMin = new Vector2(0f, 0.16f);
-            copyTxt.rectTransform.anchorMax = new Vector2(1f, 0.44f);
+            copyTxt.rectTransform.anchorMin = new Vector2(0f, 0.20f);
+            copyTxt.rectTransform.anchorMax = new Vector2(1f, 0.46f);
             copyTxt.rectTransform.offsetMin = new Vector2(6f, 0f);
             copyTxt.rectTransform.offsetMax = new Vector2(-6f, 0f);
             copyTxt.textWrappingMode = TextWrappingModes.NoWrap;

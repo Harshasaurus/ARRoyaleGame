@@ -139,7 +139,7 @@ namespace Lanefront.Data.Editor
                 UpsertCard($"{CardsFolder}/Card_6_Mortar.asset", 6, "Mortar", "Long-range splash siege", 4, units[6], 1, 0f),
                 UpsertCard($"{CardsFolder}/Card_7_Warlord.asset", 7, "Warlord", "Heavy brawler; 2x first hit", 6, units[7], 1, 0f),
                 UpsertSpell($"{CardsFolder}/Card_8_Fireball.asset", 8, "Fireball", "AoE meteor blast", 4, CardKind.SpellFireball, 2.6f, 240f, 0f, new Color(1.0f, 0.38f, 0.14f)),
-                UpsertSpell($"{CardsFolder}/Card_9_Frost.asset", 9, "Frost", "50% chill slow zone (4s)", 3, CardKind.SpellFrost, 2.8f, 0.5f, 4.0f, new Color(0.28f, 0.84f, 1.0f)),
+                UpsertSpell($"{CardsFolder}/Card_9_Frost.asset", 9, "Frost", "50% chill slow zone (6s)", 3, CardKind.SpellFrost, 2.8f, 0.5f, 6.0f, new Color(0.28f, 0.84f, 1.0f)),
                 UpsertSpell($"{CardsFolder}/Card_10_Rage.asset", 10, "Rage", "+40% speed & hit rate (4.5s)", 2, CardKind.SpellRage, 3.0f, 1.4f, 4.5f, new Color(0.78f, 0.30f, 1.0f)),
                 UpsertCard($"{CardsFolder}/Card_11_Lancer.asset", 11, "Lancer", "Fast striker; 2x charge hit", 3, units[8], 1, 0f)
             };
@@ -163,10 +163,10 @@ namespace Lanefront.Data.Editor
             config.LaneCount = 2;
             config.LaneLength = 16.0f;
             config.LaneSpacing = 5.0f;
-            config.DeployZoneMinA = 1.0f;
+            config.DeployZoneMinA = 0.0f;
             config.DeployZoneMaxA = 6.0f;
             config.DeployZoneMinB = 10.0f;
-            config.DeployZoneMaxB = 15.0f;
+            config.DeployZoneMaxB = 16.0f;
             config.BaseHp = 3000.0f;
             config.BaseRadius = 1.0f;
             config.TurretDamage = 30.0f;

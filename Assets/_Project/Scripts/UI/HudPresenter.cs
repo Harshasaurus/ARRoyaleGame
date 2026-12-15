@@ -110,7 +110,9 @@ namespace Lanefront.UI
                 _feed.GetDeployZoneBounds(lane, out minS, out maxS);
             }
 
-            if (rawS < minS - 0.02f || rawS > maxS + 0.02f)
+            float lowerTol = !isSpell && minS <= 0.01f ? 0.35f : 0.02f;
+            float upperTol = !isSpell && maxS >= _feed.LaneLength - 0.30f ? 0.35f : 0.02f;
+            if (rawS < minS - lowerTol || rawS > maxS + upperTol)
             {
                 EmitLocalReject(slotIndex, PresentationRejectReason.OutsideDeployZone);
                 return false;

@@ -34,10 +34,12 @@ namespace Lanefront.App.Editor
         const string SrcFrostStatusLoop = "Assets/Hovl Studio/Magic effects pack/Prefabs/Hits and explosions/Snow hit.prefab";
         const string SrcRageAuraLoop = "Assets/Hovl Studio/Magic effects pack/Prefabs/Character auras/Star aura.prefab";
         const string SrcHealPulse = "Assets/Hovl Studio/Magic effects pack/Prefabs/Character auras/Healing.prefab";
-        const string SrcUnitDeath = "Assets/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Misc/CFXR3 Hit Misc F Smoke.prefab";
+        const string SrcUnitDeath = "Assets/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Eerie/CFXR2 Souls Escape.prefab";
         const string SrcTowerHit = "Assets/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Explosions/CFXR Explosion 1.prefab";
         const string SrcTowerExplosion = "Assets/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Explosions/CFXR2 WW Explosion.prefab";
         const string SrcTowerFirework = "Assets/JMO Assets/Cartoon FX Remaster/CFXR Prefabs/Explosions/CFXR4 Firework 1 Cyan-Purple (HDR).prefab";
+        const string SrcFrostZoneCircle = "Assets/Hovl Studio/Magic effects pack/Prefabs/Magic circles/Freeze circle.prefab";
+        const string SrcRageZoneCircle = "Assets/Hovl Studio/Magic effects pack/Prefabs/Magic circles/Magic circle 2.prefab";
 
         [MenuItem("ARRoyale/VFX/Build & Auto-Map ToyVfxCatalog")]
         public static void BuildFromMenu()
@@ -88,6 +90,8 @@ namespace Lanefront.App.Editor
             GameObject unitDeath = BuildVariant(SrcUnitDeath, $"{MappedRootDir}/Vfx_UnitDeath.prefab", urpParticleUnlit, matCache, null);
             GameObject towerHit = BuildVariant(SrcTowerHit, $"{MappedRootDir}/Vfx_TowerHit.prefab", urpParticleUnlit, matCache, null);
             GameObject towerCollapse = BuildLayeredTowerCollapseVariant(urpParticleUnlit, matCache);
+            GameObject frostZoneCircle = BuildVariant(SrcFrostZoneCircle, $"{MappedRootDir}/Vfx_FrostZoneCircle.prefab", urpParticleUnlit, matCache, ConfigureSpellZoneCircle);
+            GameObject rageZoneCircle = BuildVariant(SrcRageZoneCircle, $"{MappedRootDir}/Vfx_RageZoneCircle.prefab", urpParticleUnlit, matCache, ConfigureSpellZoneCircle);
 
             ToyVfxCatalog catalog = AssetDatabase.LoadAssetAtPath<ToyVfxCatalog>(CatalogAssetPath);
             if (catalog == null)
@@ -96,18 +100,20 @@ namespace Lanefront.App.Editor
                 AssetDatabase.CreateAsset(catalog, CatalogAssetPath);
             }
 
-            var entries = new List<VfxEntry>(10)
+            var entries = new List<VfxEntry>(12)
             {
                 VfxEntry.CreateDefault(VfxEventType.TroopSpawnDust, troopSpawnDust, scaleMultiplier: 0.18f, yOffset: 0.05f, fallbackLifetime: 1.6f, prewarmCount: 6),
                 VfxEntry.CreateDefault(VfxEventType.RangedHit, rangedHit, scaleMultiplier: 0.15f, yOffset: 0.0f, fallbackLifetime: 1.0f, prewarmCount: 8),
                 VfxEntry.CreateDefault(VfxEventType.FireballImpact, fireballImpact, scaleMultiplier: 0.34f, yOffset: 0.08f, fallbackLifetime: 2.0f, prewarmCount: 3),
                 VfxEntry.CreateDefault(VfxEventType.FrostImpact, frostImpact, scaleMultiplier: 0.34f, yOffset: 0.08f, fallbackLifetime: 1.6f, prewarmCount: 3),
-                VfxEntry.CreateDefault(VfxEventType.FrostStatusLoop, frostStatusLoop, scaleMultiplier: 0.55f, yOffset: 0.55f, fallbackLifetime: 4.0f, prewarmCount: 6),
+                VfxEntry.CreateDefault(VfxEventType.FrostStatusLoop, frostStatusLoop, scaleMultiplier: 0.55f, yOffset: 0.55f, fallbackLifetime: 6.0f, prewarmCount: 6),
                 VfxEntry.CreateDefault(VfxEventType.RageAuraLoop, rageAuraLoop, scaleMultiplier: 0.55f, yOffset: 0.15f, fallbackLifetime: 4.5f, prewarmCount: 6),
                 VfxEntry.CreateDefault(VfxEventType.HealPulse, healPulse, scaleMultiplier: 0.20f, yOffset: 0.0f, fallbackLifetime: 0.95f, prewarmCount: 4),
-                VfxEntry.CreateDefault(VfxEventType.UnitDeath, unitDeath, scaleMultiplier: 0.18f, yOffset: 0.25f, fallbackLifetime: 1.0f, prewarmCount: 6),
+                VfxEntry.CreateDefault(VfxEventType.UnitDeath, unitDeath, scaleMultiplier: 0.22f, yOffset: 0.18f, fallbackLifetime: 2.2f, prewarmCount: 6),
                 VfxEntry.CreateDefault(VfxEventType.TowerHit, towerHit, scaleMultiplier: 0.18f, yOffset: 0.0f, fallbackLifetime: 2.2f, prewarmCount: 4),
                 VfxEntry.CreateDefault(VfxEventType.TowerCollapse, towerCollapse, scaleMultiplier: 0.32f, yOffset: 0.65f, fallbackLifetime: 2.5f, prewarmCount: 2),
+                VfxEntry.CreateDefault(VfxEventType.FrostZoneCircle, frostZoneCircle, scaleMultiplier: 0.50f, yOffset: 0.04f, fallbackLifetime: 6.0f, prewarmCount: 2),
+                VfxEntry.CreateDefault(VfxEventType.RageZoneCircle, rageZoneCircle, scaleMultiplier: 1.25f, yOffset: 0.04f, fallbackLifetime: 4.5f, prewarmCount: 2),
             };
 
             catalog.SetEntries(entries);
@@ -423,6 +429,76 @@ namespace Lanefront.App.Editor
                 ParticleSystem.MainModule main = systems[i].main;
                 main.loop = true;
             }
+        }
+
+        static void ConfigureSpellZoneCircle(GameObject root)
+        {
+            ParticleSystem[] systems = root.GetComponentsInChildren<ParticleSystem>(true);
+            for (int i = 0; i < systems.Length; i++)
+            {
+                ParticleSystem ps = systems[i];
+                ParticleSystem.MainModule main = ps.main;
+                main.loop = true;
+
+                bool isLightGlow = ps.gameObject.name.IndexOf("Light", StringComparison.OrdinalIgnoreCase) >= 0;
+                float rgbScale = isLightGlow ? 0.34f : 0.48f;
+                float alphaScale = isLightGlow ? 0.28f : 0.68f;
+                main.startColor = ScaleMinMaxGradient(main.startColor, rgbScale, alphaScale);
+            }
+        }
+
+        static ParticleSystem.MinMaxGradient ScaleMinMaxGradient(ParticleSystem.MinMaxGradient grad, float rgbScale, float alphaScale)
+        {
+            switch (grad.mode)
+            {
+                case ParticleSystemGradientMode.Color:
+                    grad.color = ScaleColor(grad.color, rgbScale, alphaScale);
+                    break;
+                case ParticleSystemGradientMode.TwoColors:
+                    grad.colorMin = ScaleColor(grad.colorMin, rgbScale, alphaScale);
+                    grad.colorMax = ScaleColor(grad.colorMax, rgbScale, alphaScale);
+                    break;
+                case ParticleSystemGradientMode.Gradient:
+                case ParticleSystemGradientMode.RandomColor:
+                    grad.gradient = ScaleGradient(grad.gradient, rgbScale, alphaScale);
+                    break;
+                case ParticleSystemGradientMode.TwoGradients:
+                    grad.gradientMin = ScaleGradient(grad.gradientMin, rgbScale, alphaScale);
+                    grad.gradientMax = ScaleGradient(grad.gradientMax, rgbScale, alphaScale);
+                    break;
+            }
+
+            return grad;
+        }
+
+        static Color ScaleColor(Color c, float rgbScale, float alphaScale)
+        {
+            return new Color(c.r * rgbScale, c.g * rgbScale, c.b * rgbScale, Mathf.Clamp01(c.a * alphaScale));
+        }
+
+        static Gradient ScaleGradient(Gradient src, float rgbScale, float alphaScale)
+        {
+            if (src == null)
+            {
+                return null;
+            }
+
+            GradientColorKey[] cKeys = src.colorKeys;
+            for (int i = 0; i < cKeys.Length; i++)
+            {
+                cKeys[i].color = new Color(cKeys[i].color.r * rgbScale, cKeys[i].color.g * rgbScale, cKeys[i].color.b * rgbScale, cKeys[i].color.a);
+            }
+
+            GradientAlphaKey[] aKeys = src.alphaKeys;
+            for (int i = 0; i < aKeys.Length; i++)
+            {
+                aKeys[i].alpha = Mathf.Clamp01(aKeys[i].alpha * alphaScale);
+            }
+
+            var dst = new Gradient();
+            dst.SetKeys(cKeys, aKeys);
+            dst.mode = src.mode;
+            return dst;
         }
 
         static void ConfigureOneShotPulse(GameObject root)

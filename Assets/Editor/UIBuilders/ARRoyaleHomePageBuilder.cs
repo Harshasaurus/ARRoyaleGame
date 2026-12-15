@@ -174,7 +174,7 @@ namespace Lanefront.App.Editor.UIBuilders
                 out Slider scaleSlider, out TMP_Text scaleLbl,
                 out Toggle leftToggle, out Toggle shadowsToggle, out Button settingsCloseBtn);
 
-            BuildHowToPlayModal(root, theme, out GameObject howToModal, out Button howToCloseBtn);
+            BuildHowToPlayModal(root, theme, out GameObject howToModal, out Button howToCloseBtn, out BottomNavDock guideBottomDock, out Button guideBackBtn);
 
             BuildDeckModal(root, theme, cardSprites,
                 out GameObject deckModal, out ChibiDeckBuilderScreen deckScreen, out Button deckCloseBtn,
@@ -237,6 +237,7 @@ namespace Lanefront.App.Editor.UIBuilders
                 homeMiniIcons, homeMiniCosts, cardSprites, homeAvgPillLabel);
 
             view.AssignChibiMetaScreens(deckScreen, wifiScreen);
+            view.AssignChibiGuideReferences(guideBottomDock, guideBackBtn);
             view.AssignChibiPlayerStats(trophyValueLbl, levelValueLbl);
 
             var ctrlSo = new SerializedObject(ctrl);
@@ -667,11 +668,89 @@ namespace Lanefront.App.Editor.UIBuilders
             diffLbl.color = Color.clear;
         }
 
-        static void BuildHowToPlayModal(RectTransform root, ARRoyaleThemeConfig theme, out GameObject backdrop, out Button closeBtn)
+        static void BuildHowToPlayModal(RectTransform root, ARRoyaleThemeConfig theme, out GameObject backdrop, out Button closeBtn, out BottomNavDock guideDock, out Button backToBattleBtn)
         {
-            backdrop = CreateModalBackdrop("HowToPlayModalBackdrop", root);
-            RectTransform cardRt = InstantiatePrefabRect("Assets/UI/Components/ToyPanel.prefab", backdrop.transform, "GuidePanel");
-            cardRt.sizeDelta = new Vector2(960f, 520f);
+            var screenGo = new GameObject("HowToPlayModalBackdrop", typeof(RectTransform));
+            screenGo.transform.SetParent(root, false);
+            RectTransform screenRt = screenGo.GetComponent<RectTransform>();
+            StretchFull(screenRt);
+            backdrop = screenGo;
+
+            // Full opaque Kingdom Backdrop so MainMenu Home cards/buttons are completely hidden behind Guide
+            if (theme.BackgroundKingdom != null)
+            {
+                var bgGo = new GameObject("KingdomBackdrop", typeof(RectTransform), typeof(Image), typeof(AspectRatioFitter));
+                bgGo.transform.SetParent(screenRt, false);
+                StretchFull(bgGo.GetComponent<RectTransform>());
+                Image bgImg = bgGo.GetComponent<Image>();
+                bgImg.sprite = theme.BackgroundKingdom;
+                bgImg.preserveAspect = false;
+                bgImg.raycastTarget = true; // Absorb clicks so background UI cannot be clicked
+                AspectRatioFitter arf = bgGo.GetComponent<AspectRatioFitter>();
+                arf.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+                arf.aspectRatio = 16f / 9f;
+            }
+            else
+            {
+                screenGo.AddComponent<Image>().color = new Color(0.18f, 0.24f, 0.34f, 1f);
+            }
+
+            RectTransform safeRt = InstantiatePrefabRect("Assets/UI/Components/SafeAreaFitter.prefab", screenRt, "SafeAreaRoot");
+            StretchFull(safeRt);
+
+            // Top Header Bar (matching Deck Builder & 2P Wi-Fi Party)
+            RectTransform topRt = CreateRect("TopBarRow", safeRt);
+            topRt.anchorMin = new Vector2(0.5f, 1f);
+            topRt.anchorMax = new Vector2(0.5f, 1f);
+            topRt.pivot = new Vector2(0.5f, 1f);
+            topRt.anchoredPosition = new Vector2(0f, -20f);
+            topRt.sizeDelta = new Vector2(1720f, 88f);
+
+            RectTransform titlePill = CreateSlicedImage("HeaderTitlePill", topRt, theme.PanelCream, Color.white);
+            titlePill.GetComponent<Image>().pixelsPerUnitMultiplier = 2.0f;
+            titlePill.anchorMin = new Vector2(0f, 0.5f);
+            titlePill.anchorMax = new Vector2(0f, 0.5f);
+            titlePill.pivot = new Vector2(0f, 0.5f);
+            titlePill.anchoredPosition = Vector2.zero;
+            titlePill.sizeDelta = new Vector2(560f, 84f);
+
+            RectTransform hdrIco = CreateImage("Icon", titlePill, theme.IconGuide);
+            hdrIco.anchorMin = new Vector2(0f, 0.5f);
+            hdrIco.anchorMax = new Vector2(0f, 0.5f);
+            hdrIco.sizeDelta = new Vector2(44f, 44f);
+            hdrIco.anchoredPosition = new Vector2(44f, 2f);
+
+            TMP_Text hdrTitle = CreateTmp("Title", titlePill, "TABLETOP GUIDE", 24f, theme.DisplayFont, theme.PlumInk, TextAlignmentOptions.Left);
+            if (theme.DisplayCleanPlumMaterial != null) hdrTitle.fontSharedMaterial = theme.DisplayCleanPlumMaterial;
+            hdrTitle.rectTransform.anchorMin = new Vector2(0f, 0.48f);
+            hdrTitle.rectTransform.anchorMax = new Vector2(1f, 0.87f);
+            hdrTitle.rectTransform.offsetMin = new Vector2(82f, 0f);
+            hdrTitle.rectTransform.offsetMax = new Vector2(-22f, 0f);
+            hdrTitle.textWrappingMode = TextWrappingModes.NoWrap;
+
+            TMP_Text hdrSub = CreateTmp("Subtitle", titlePill, "Learn AR placement, Elixir & 3-Crown duels", 17f, theme.BodyFont, theme.MutedSubtext, TextAlignmentOptions.Left);
+            hdrSub.rectTransform.anchorMin = new Vector2(0f, 0.16f);
+            hdrSub.rectTransform.anchorMax = new Vector2(1f, 0.48f);
+            hdrSub.rectTransform.offsetMin = new Vector2(82f, 0f);
+            hdrSub.rectTransform.offsetMax = new Vector2(-22f, 0f);
+            hdrSub.textWrappingMode = TextWrappingModes.NoWrap;
+
+            GameObject backGo = InstantiateToyButton("BackToBattleButton", topRt, ToyButtonVariant.Cream, theme.IconBack, "Battle", theme, new Vector2(186f, 82f));
+            RectTransform bkRt = backGo.GetComponent<RectTransform>();
+            bkRt.anchorMin = new Vector2(1f, 0.5f);
+            bkRt.anchorMax = new Vector2(1f, 0.5f);
+            bkRt.pivot = new Vector2(1f, 0.5f);
+            bkRt.anchoredPosition = Vector2.zero;
+            backGo.GetComponent<ToyButton>().Label.fontSize = 22f;
+            backToBattleBtn = backGo.GetComponent<Button>();
+
+            // Centered Guide Card Panel
+            RectTransform cardRt = InstantiatePrefabRect("Assets/UI/Components/ToyPanel.prefab", safeRt, "GuidePanel");
+            cardRt.anchorMin = new Vector2(0.5f, 0.5f);
+            cardRt.anchorMax = new Vector2(0.5f, 0.5f);
+            cardRt.pivot = new Vector2(0.5f, 0.5f);
+            cardRt.anchoredPosition = new Vector2(0f, 16f);
+            cardRt.sizeDelta = new Vector2(1040f, 520f);
             ToyPanel tp = cardRt.GetComponent<ToyPanel>();
             tp.ConfigureRibbon(true, true, "HOW TO PLAY");
             tp.ConfigureCloseButton(true);
@@ -707,6 +786,16 @@ namespace Lanefront.App.Editor.UIBuilders
                 b.rectTransform.offsetMin = new Vector2(16f, 0f);
                 b.rectTransform.offsetMax = new Vector2(-16f, 0f);
             }
+
+            // Bottom Navigation Dock with Guide (tab 3) highlighted
+            RectTransform dockRt = InstantiatePrefabRect("Assets/UI/Components/BottomNavDock.prefab", safeRt, "BottomNavDock");
+            dockRt.anchorMin = new Vector2(0.5f, 0f);
+            dockRt.anchorMax = new Vector2(0.5f, 0f);
+            dockRt.pivot = new Vector2(0.5f, 0f);
+            dockRt.anchoredPosition = new Vector2(0f, 10f);
+            dockRt.sizeDelta = new Vector2(820f, 108f);
+            guideDock = dockRt.GetComponent<BottomNavDock>();
+            guideDock.SetActiveTab(3, notify: false);
 
             backdrop.SetActive(false);
         }

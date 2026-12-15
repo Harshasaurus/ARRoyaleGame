@@ -88,6 +88,8 @@ namespace Lanefront.UI
         [Header("Chibi Meta Screens (Phase 4)")]
         [SerializeField] ChibiDeckBuilderScreen _chibiDeckScreen;
         [SerializeField] ChibiWifiPartyScreen _chibiWifiScreen;
+        [SerializeField] BottomNavDock _guideBottomDock;
+        [SerializeField] Button _guideBackToBattleButton;
         [SerializeField] TMP_Text _trophyValueLabel;
         [SerializeField] TMP_Text _levelValueLabel;
 
@@ -231,6 +233,13 @@ namespace Lanefront.UI
         {
             _chibiDeckScreen = deckScreen;
             _chibiWifiScreen = wifiScreen;
+        }
+
+        /// <summary>Wires full-screen Guide tab BottomNavDock and back button cleanly.</summary>
+        public void AssignChibiGuideReferences(BottomNavDock guideDock, Button guideBackButton)
+        {
+            _guideBottomDock = guideDock;
+            _guideBackToBattleButton = guideBackButton;
         }
 
         /// <summary>Assigns Home Profile Trophy & King Level labels updated from ARRoyalePlayerProgress.</summary>
@@ -380,7 +389,7 @@ namespace Lanefront.UI
                 _partyRoomCodeLabel.text = string.IsNullOrEmpty(roomCodeText) ? "ROOM CODE: -------" : roomCodeText;
             }
 
-            if (_partyArenaToggleLabel != null)
+            if (_partyArenaToggleLabel != null && _chibiWifiScreen == null)
             {
                 _partyArenaToggleLabel.text = useArArena ? "Arena: AR Table (BattleMat)" : "Arena: Flat 3D Tabletop";
             }
@@ -475,6 +484,8 @@ namespace Lanefront.UI
             if (_settingsCloseButton != null) _settingsCloseButton.onClick.AddListener(HandleCloseSettings);
             if (_howToPlayButton != null) _howToPlayButton.onClick.AddListener(HandleOpenHowToPlay);
             if (_howToPlayCloseButton != null) _howToPlayCloseButton.onClick.AddListener(HandleCloseHowToPlay);
+            if (_guideBackToBattleButton != null) _guideBackToBattleButton.onClick.AddListener(HandleCloseHowToPlay);
+            if (_guideBottomDock != null) _guideBottomDock.TabSelected += HandleChibiDockTabSelected;
             if (_renderScaleSlider != null) _renderScaleSlider.onValueChanged.AddListener(HandleRenderScaleChanged);
             if (_sfxVolumeSlider != null) _sfxVolumeSlider.onValueChanged.AddListener(HandleSfxVolumeChanged);
             if (_leftHandedToggle != null) _leftHandedToggle.onValueChanged.AddListener(HandleLeftHandedChanged);
@@ -525,6 +536,8 @@ namespace Lanefront.UI
             if (_settingsCloseButton != null) _settingsCloseButton.onClick.RemoveListener(HandleCloseSettings);
             if (_howToPlayButton != null) _howToPlayButton.onClick.RemoveListener(HandleOpenHowToPlay);
             if (_howToPlayCloseButton != null) _howToPlayCloseButton.onClick.RemoveListener(HandleCloseHowToPlay);
+            if (_guideBackToBattleButton != null) _guideBackToBattleButton.onClick.RemoveListener(HandleCloseHowToPlay);
+            if (_guideBottomDock != null) _guideBottomDock.TabSelected -= HandleChibiDockTabSelected;
             if (_renderScaleSlider != null) _renderScaleSlider.onValueChanged.RemoveListener(HandleRenderScaleChanged);
             if (_sfxVolumeSlider != null) _sfxVolumeSlider.onValueChanged.RemoveListener(HandleSfxVolumeChanged);
             if (_leftHandedToggle != null) _leftHandedToggle.onValueChanged.RemoveListener(HandleLeftHandedChanged);
@@ -654,6 +667,9 @@ namespace Lanefront.UI
             if (_partyModal != null && tabIndex != 2) _partyModal.SetActive(false);
             if (_howToPlayModal != null && tabIndex != 3) _howToPlayModal.SetActive(false);
 
+            if (_chibiBottomDock != null) _chibiBottomDock.SetActiveTab(tabIndex, notify: false);
+            if (_guideBottomDock != null) _guideBottomDock.SetActiveTab(tabIndex, notify: false);
+
             switch (tabIndex)
             {
                 case 0:
@@ -699,7 +715,11 @@ namespace Lanefront.UI
         void HandleOpenHowToPlay()
         {
             PlaySfx(UiSfxType.ModalOpen);
+            if (_deckModal != null) _deckModal.SetActive(false);
+            if (_partyModal != null) _partyModal.SetActive(false);
             if (_howToPlayModal != null) _howToPlayModal.SetActive(true);
+            if (_chibiBottomDock != null) _chibiBottomDock.SetActiveTab(3, false);
+            if (_guideBottomDock != null) _guideBottomDock.SetActiveTab(3, false);
         }
 
         void HandleCloseHowToPlay()

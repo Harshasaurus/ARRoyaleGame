@@ -22,7 +22,7 @@ namespace Lanefront.Sim
         public const float SideTowerHpRatio = 0.5f;
         public const float SideTowerOffsetS = 1.6f;
         public const float SideTowerRadiusScale = 0.75f;
-        public const float PocketDeployExtensionS = 4.5f;
+        public const float PocketDeployExtensionS = 9.75f;
         public const int MaxSpellZones = 16;
         public const uint DefaultDeckMask = 0x76543210u;
     }

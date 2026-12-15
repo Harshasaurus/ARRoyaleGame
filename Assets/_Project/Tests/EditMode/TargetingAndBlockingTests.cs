@@ -171,5 +171,84 @@ namespace Lanefront.Tests.EditMode
             Assert.IsTrue(world.Units.Alive[footman]);
             Assert.IsTrue(world.Units.Alive[enemyDeploying]);
         }
+
+        [Test]
+        public void Targeting_DefenderTurnsBackToAttackEnemyAtOwnTower_InsteadOfMarchingPast()
+        {
+            SimWorld world = SimTestHelper.CreateRegulationWorld();
+            // Enemy Footman (OwnerB) is right at OwnerA's left side tower (s = 3.75).
+            int enemyAttacker = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 0, 0, 3.75f);
+            ushort enemyId = world.Units.UnitId[enemyAttacker];
+
+            // Player (OwnerA) deploys a Footman slightly ahead of the attacker inside the green deploy zone (s = 5.2).
+            int defender = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 0, 0, 5.2f);
+
+            SimTestHelper.StepSeconds(world, 1.5f);
+
+            // Defender must turn back toward s = 3.75 to engage the attacker, never marching past s = 5.2 toward OwnerB's tower.
+            Assert.That(world.Units.PosS[defender], Is.LessThan(5.0f),
+                "Defender deployed near own tower must turn back to intercept enemy attacking tower.");
+            bool engagingOrKilled = !world.Units.Alive[enemyAttacker] || world.Units.TargetId[defender] == enemyId;
+            Assert.IsTrue(engagingOrKilled, "Defender must target or eliminate the enemy attacking its tower.");
+        }
+
+        [Test]
+        public void Movement_MenderHaltsBehindArmyAttackingTower_AndHealsInjuredAllies()
+        {
+            SimWorld world = SimTestHelper.CreateRegulationWorld();
+            SimWorld control = SimTestHelper.CreateRegulationWorld();
+
+            // Enemy left SideTower is near 14.4 - 0.75 = 13.65; Bulwark (range 0.9) attacks from ~12.75 with missing HP.
+            int bulwark = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 3, 0, 12.75f);
+            world.Units.Hp[bulwark] = 600f;
+            int mender = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 5, 0, 11.0f);
+
+            int controlBulwark = SimTestHelper.SpawnDirectUnit(control, SimConstants.OwnerA, 3, 0, 12.75f);
+            control.Units.Hp[controlBulwark] = 600f;
+
+            SimTestHelper.StepSeconds(world, 2.0f);
+            SimTestHelper.StepSeconds(control, 2.0f);
+
+            Assert.That(world.Units.PosS[mender], Is.LessThan(world.Units.PosS[bulwark] - 0.5f),
+                "Mender must stop behind allies attacking the enemy tower instead of marching into the tower.");
+            Assert.That(world.Units.Hp[bulwark], Is.GreaterThan(control.Units.Hp[controlBulwark] + 40f),
+                "Mender must heal damaged allies from behind while they attack the tower.");
+        }
+
+        [Test]
+        public void Movement_MenderDoesNotFreezeMidLaneBehindSkyraiderOrEnemy_AdvancesToHealDistantAlly()
+        {
+            SimWorld world = SimTestHelper.CreateRegulationWorld();
+            SimWorld control = SimTestHelper.CreateRegulationWorld();
+
+            // Mender at s=5.0; friendly damaged Footman at s=8.7 (3.7m > 3.5m HealRange) trading vs enemy ground unit at s=8.4 (3.4m <= HaltWhenEnemyWithin)
+            // plus an enemy Skyraider flying overhead at s=6.5.
+            int mender = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 5, 0, 5.0f);
+            int allyBulwark = SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerA, 3, 0, 8.7f);
+            allyBulwark = SetupDamagedBulwark(world, allyBulwark, 650f);
+            SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 3, 0, 8.4f, skipDeploy: false);
+            SimTestHelper.SpawnDirectUnit(world, SimConstants.OwnerB, 4, 0, 6.5f);
+
+            int ctrlBulwark = SimTestHelper.SpawnDirectUnit(control, SimConstants.OwnerA, 3, 0, 8.7f);
+            ctrlBulwark = SetupDamagedBulwark(control, ctrlBulwark, 650f);
+            SimTestHelper.SpawnDirectUnit(control, SimConstants.OwnerB, 3, 0, 8.4f, skipDeploy: false);
+            SimTestHelper.SpawnDirectUnit(control, SimConstants.OwnerB, 4, 0, 6.5f);
+
+            SimTestHelper.StepSeconds(world, 3.0f);
+            SimTestHelper.StepSeconds(control, 3.0f);
+
+            Assert.That(world.Units.PosS[mender], Is.GreaterThan(5.6f),
+                "Mender must advance past mid-lane into heal range instead of stalling behind enemy Skyraider or distant ground combat.");
+            Assert.That(world.Units.State[mender], Is.EqualTo(UnitState.Attacking),
+                "Mender holding behind fighting allies and healing must switch out of Moving state so walk animation stops.");
+            Assert.That(world.Units.Hp[allyBulwark], Is.GreaterThan(control.Units.Hp[ctrlBulwark] + 40f),
+                "Mender must reach and heal the injured ally rather than staying stuck out of range.");
+        }
+
+        static int SetupDamagedBulwark(SimWorld world, int slot, float hp)
+        {
+            world.Units.Hp[slot] = hp;
+            return slot;
+        }
     }
 }

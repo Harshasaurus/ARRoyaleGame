@@ -41,7 +41,7 @@ MonoBehaviour:
     Prefab: {fileID: 5457213882906524570, guid: 26e3ddd4e09c0e64491e08617c457070, type: 3}
     ScaleMultiplier: 0.55
     YOffset: 0.55
-    FallbackLifetime: 4
+    FallbackLifetime: 6
     PrewarmCount: 6
   - EventType: 5
     Prefab: {fileID: 2497393695628815281, guid: 92cf4a435bfb28c45a6dba0998c4251e, type: 3}
@@ -56,10 +56,10 @@ MonoBehaviour:
     FallbackLifetime: 0.95
     PrewarmCount: 4
   - EventType: 7
-    Prefab: {fileID: 1697389429475170092, guid: 38ed27af8c964d04a99ee1eb712a9d53, type: 3}
-    ScaleMultiplier: 0.18
-    YOffset: 0.25
-    FallbackLifetime: 1
+    Prefab: {fileID: 6356562869851471743, guid: 38ed27af8c964d04a99ee1eb712a9d53, type: 3}
+    ScaleMultiplier: 0.22
+    YOffset: 0.18
+    FallbackLifetime: 2.2
     PrewarmCount: 6
   - EventType: 8
     Prefab: {fileID: 1531558028915964492, guid: b099aa7c6ee542147939964c0869216b, type: 3}
@@ -72,4 +72,16 @@ MonoBehaviour:
     ScaleMultiplier: 0.32
     YOffset: 0.65
     FallbackLifetime: 2.5
+    PrewarmCount: 2
+  - EventType: 10
+    Prefab: {fileID: 2536970950936029108, guid: 95867c800ec7a4e48b183f09676f43d1, type: 3}
+    ScaleMultiplier: 0.5
+    YOffset: 0.04
+    FallbackLifetime: 6
+    PrewarmCount: 2
+  - EventType: 11
+    Prefab: {fileID: 5441137448478984972, guid: ae787591604fda24c8fd00cd69826195, type: 3}
+    ScaleMultiplier: 1.25
+    YOffset: 0.04
+    FallbackLifetime: 4.5
     PrewarmCount: 2

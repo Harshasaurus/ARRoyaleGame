@@ -223,5 +223,65 @@ namespace Lanefront.Tests.EditMode
             world.Step();
             Assert.That(world.Units.ActiveCount, Is.GreaterThanOrEqualTo(1));
         }
+
+        [Test]
+        public void DeployZones_AllowAngledKingConnectorTrailsAndFullPocketReach()
+        {
+            MatchRules baseRules = SimTestHelper.CreateCanonicalRules();
+            MatchRules fullEdgeRules = new MatchRules(
+                baseRules.TickRateHz,
+                baseRules.CountdownSeconds,
+                baseRules.RegulationSeconds,
+                baseRules.SurgeStartSeconds,
+                baseRules.SuddenDeathSeconds,
+                baseRules.EnergyMax,
+                baseRules.EnergyStart,
+                baseRules.EnergyRegenNormal,
+                baseRules.EnergyRegenSurge,
+                baseRules.LaneCount,
+                baseRules.LaneLength,
+                baseRules.LaneSpacing,
+                0.0f,
+                6.0f,
+                10.0f,
+                16.0f,
+                baseRules.BaseHp,
+                baseRules.BaseRadius,
+                baseRules.TurretDamage,
+                baseRules.TurretInterval,
+                baseRules.TurretRange,
+                baseRules.MaxUnitsPerPlayer,
+                baseRules.MaxUnitsPerPlayerPerLane,
+                baseRules.CommandRateLimitPerSecond,
+                baseRules.TargetHysteresis,
+                baseRules.AttackWindUpSeconds,
+                baseRules.EnemyBlockDistance,
+                baseRules.FriendlyQueueSpacing,
+                baseRules.Units,
+                baseRules.Cards);
+
+            SimWorld world = new SimWorld(in fullEdgeRules);
+            world.StartMatch(11u, 22u, skipCountdown: true);
+            world.GetPlayer(SimConstants.OwnerA).SetDeckOrder(0, 1, 2, 3, 4, 5, 6, 7);
+            world.GetPlayer(SimConstants.OwnerB).SetDeckOrder(0, 1, 2, 3, 4, 5, 6, 7);
+            world.GetPlayer(SimConstants.OwnerA).Energy = 10f;
+            world.GetPlayer(SimConstants.OwnerB).Energy = 10f;
+
+            // Both own angled King-to-SideTower trails (OwnerA s=0.05..1.5, OwnerB s=14.5..15.95) accept deployments.
+            world.Enqueue(new PlayCardCommand(SimConstants.OwnerA, 0, 0, 0.25f));
+            world.Enqueue(new PlayCardCommand(SimConstants.OwnerB, 0, 1, 15.75f));
+            world.Step();
+            Assert.That(world.Units.ActiveCount, Is.EqualTo(2));
+
+            // Collapsing Enemy Side Tower opens Pocket Deploy all the way onto North angled connector trail (14.4..15.75).
+            world.SideTowers[2].Hp = 0f;
+            world.GetDeployZoneBounds(SimConstants.OwnerA, 0, out float minPocket, out float maxPocket);
+            Assert.That(minPocket, Is.EqualTo(0.0f));
+            Assert.That(maxPocket, Is.GreaterThanOrEqualTo(15.7f));
+
+            world.Enqueue(new PlayCardCommand(SimConstants.OwnerA, 0, 0, 15.5f));
+            world.Step();
+            Assert.That(world.Units.ActiveCount, Is.EqualTo(3));
+        }
     }
 }

@@ -13,5 +13,7 @@ namespace Lanefront.Presentation
         UnitDeath = 7,
         TowerHit = 8,
         TowerCollapse = 9,
+        FrostZoneCircle = 10,
+        RageZoneCircle = 11,
     }
 }

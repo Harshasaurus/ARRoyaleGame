@@ -5,6 +5,9 @@ namespace Lanefront.Sim.Systems
     /// <summary>Assigns targets for combat units (with hysteresis), Mender heals, and 2D base turrets.</summary>
     public sealed class TargetingSystem : ISimSystem
     {
+        const float SameLaneAggroRange = 3.5f;
+        const float HomeHalfDefenseAggroRange = 5.5f;
+
         /// <summary>Updates unit and base turret targets using canonical nearest distance and hysteresis rules.</summary>
         public void Execute(SimWorld world, IEventSink events)
         {
@@ -32,7 +35,7 @@ namespace Lanefront.Sim.Systems
 
                 if (stats.Targets == TargetMask.None && stats.HealAmount > 0f)
                 {
-                    UpdateMenderTarget(units, slot, in stats);
+                    UpdateMenderTarget(world, units, slot, in stats);
                 }
                 else
                 {
@@ -64,23 +67,31 @@ namespace Lanefront.Sim.Systems
             }
         }
 
-        static void UpdateMenderTarget(UnitStore units, int menderSlot, in UnitStats stats)
+        static void UpdateMenderTarget(SimWorld world, UnitStore units, int menderSlot, in UnitStats stats)
         {
             byte myOwner = units.Owner[menderSlot];
             byte myLane = units.Lane[menderSlot];
             float myPos = units.PosS[menderSlot];
             float rangeLimit = stats.HealRange + 1e-5f;
+            world.TryGetActiveLaneTarget(myOwner, myLane, out _, out _, out int activeSideIdx);
+            bool inKingEndgame = activeSideIdx < 0;
+            world.GetUnit2DPos(myLane, myOwner, myPos, out float myX, out float myS);
 
             ushort bestId = SimConstants.NoTarget;
+            int bestSlot = -1;
             float bestRatio = 1f;
             float bestDist = float.MaxValue;
 
             for (int i = 0; i < units.ActiveCount; i++)
             {
                 int candidate = units.ActiveSlots[i];
-                if (candidate == menderSlot ||
-                    units.Owner[candidate] != myOwner ||
-                    units.Lane[candidate] != myLane)
+                if (candidate == menderSlot || units.Owner[candidate] != myOwner)
+                {
+                    continue;
+                }
+
+                byte candLane = units.Lane[candidate];
+                if (candLane != myLane && !inKingEndgame)
                 {
                     continue;
                 }
@@ -92,7 +103,19 @@ namespace Lanefront.Sim.Systems
                     continue;
                 }
 
-                float dist = MathF.Abs(units.PosS[candidate] - myPos);
+                float dist;
+                if (candLane == myLane)
+                {
+                    dist = MathF.Abs(units.PosS[candidate] - myPos);
+                }
+                else
+                {
+                    world.GetUnit2DPos(candLane, myOwner, units.PosS[candidate], out float cx, out float cs);
+                    float dx = cx - myX;
+                    float ds = cs - myS;
+                    dist = MathF.Sqrt(dx * dx + ds * ds);
+                }
+
                 if (dist > rangeLimit)
                 {
                     continue;
@@ -110,11 +133,14 @@ namespace Lanefront.Sim.Systems
                     bestRatio = ratio;
                     bestDist = dist;
                     bestId = candidateId;
+                    bestSlot = candidate;
                 }
             }
 
             units.TargetId[menderSlot] = bestId;
-            units.State[menderSlot] = UnitState.Moving;
+            units.State[menderSlot] = bestId != SimConstants.NoTarget && bestSlot >= 0 && units.State[bestSlot] != UnitState.Moving
+                ? UnitState.Attacking
+                : UnitState.Moving;
         }
 
         static void UpdateCombatTarget(SimWorld world, in MatchRules rules, UnitStore units, int slot, in UnitStats stats)
@@ -223,6 +249,62 @@ namespace Lanefront.Sim.Systems
 
             units.TargetId[slot] = chosenTargetId;
             units.State[slot] = chosenTargetId != SimConstants.NoTarget ? UnitState.Attacking : UnitState.Moving;
+
+            if (chosenTargetId == SimConstants.NoTarget && stats.Layer != UnitLayer.Air)
+            {
+                // Aggro onto nearby lane defenders/invaders (including enemies behind/attacking own tower) instead of blindly marching past them.
+                float halfS = rules.LaneLength * 0.5f;
+                int aggroSlot = -1;
+                float aggroBestDist = float.MaxValue;
+                for (int i = 0; i < units.ActiveCount; i++)
+                {
+                    int candidate = units.ActiveSlots[i];
+                    if (units.Owner[candidate] == myOwner || !MatchesTargetMask(mask, units.Layer[candidate]))
+                    {
+                        continue;
+                    }
+
+                    float candPos = units.PosS[candidate];
+                    bool sameLane = units.Lane[candidate] == myLane;
+                    bool nearOwnKing = myOwner == SimConstants.OwnerA ? candPos <= 2.8f : candPos >= rules.LaneLength - 2.8f;
+                    if (!sameLane && !nearOwnKing)
+                    {
+                        continue;
+                    }
+
+                    float dist = MathF.Abs(candPos - myPos);
+                    if (dist < minRange)
+                    {
+                        continue;
+                    }
+
+                    bool onOwnHalf = myOwner == SimConstants.OwnerA ? candPos <= halfS + 0.5f : candPos >= halfS - 0.5f;
+                    float effectiveAggro = onOwnHalf ? HomeHalfDefenseAggroRange : SameLaneAggroRange;
+                    if (dist > MathF.Max(maxRange, effectiveAggro))
+                    {
+                        continue;
+                    }
+
+                    if (dist < aggroBestDist - 1e-5f)
+                    {
+                        aggroBestDist = dist;
+                        aggroSlot = candidate;
+                    }
+                }
+
+                if (aggroSlot >= 0)
+                {
+                    units.MoveDir[slot] = units.PosS[aggroSlot] >= myPos ? (sbyte)1 : (sbyte)-1;
+                }
+                else
+                {
+                    units.MoveDir[slot] = (sbyte)(myOwner == SimConstants.OwnerA ? 1 : -1);
+                }
+            }
+            else
+            {
+                units.MoveDir[slot] = (sbyte)(myOwner == SimConstants.OwnerA ? 1 : -1);
+            }
         }
 
         static void UpdateTowerTurretTarget(SimWorld world, in MatchRules rules, ref BaseData baseData)

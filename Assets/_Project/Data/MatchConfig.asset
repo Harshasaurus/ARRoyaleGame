@@ -24,10 +24,10 @@ MonoBehaviour:
   LaneCount: 2
   LaneLength: 16
   LaneSpacing: 5
-  DeployZoneMinA: 1
+  DeployZoneMinA: 0
   DeployZoneMaxA: 6
   DeployZoneMinB: 10
-  DeployZoneMaxB: 15
+  DeployZoneMaxB: 16
   BaseHp: 3000
   BaseRadius: 1
   TurretDamage: 30

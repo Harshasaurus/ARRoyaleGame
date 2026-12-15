@@ -58,6 +58,8 @@ namespace Lanefront.AR
         bool _testOverrideActive;
         bool _hasSelectedArea;
         bool _isSelectedAreaPinned;
+        bool _hasLockedOriginOnce;
+        float _anchorLossElapsed;
         Pose _selectedAreaPose;
         ARPlane _selectedAreaPlane;
 
@@ -156,11 +158,19 @@ namespace Lanefront.AR
                 {
                     if (_anchor.trackingState == TrackingState.None)
                     {
-                        SetState(OriginState.Lost);
-                        SetStatus("Tracking lost — point back at the Battle Mat or table");
+                        _anchorLossElapsed += Time.unscaledDeltaTime;
+                        if (_anchorLossElapsed >= 1.5f && !_isLocking &&
+                            ARSession.state == ARSessionState.SessionTracking &&
+                            Time.unscaledTime >= _nextRetryAnchorTime)
+                        {
+                            // Keep battle uninterrupted on transient ARCore anchor loss; quietly re-anchor in place.
+                            _nextRetryAnchorTime = Time.unscaledTime + 1.5f;
+                            _ = RefreshAnchorAtPoseAsync(BattlefieldPose, _anchoredPlane);
+                        }
                     }
                     else
                     {
+                        _anchorLossElapsed = 0f;
                         Pose anchorTarget = ApplyUserYaw(ToLevelPose(
                             new Pose(_anchor.transform.position, _anchor.transform.rotation),
                             _anchor.transform.rotation));
@@ -182,6 +192,12 @@ namespace Lanefront.AR
                     _nextPlaneUpgradeTime = Time.unscaledTime + 0.6f;
                     TryUpgradeFloatingPoseToPlane();
                 }
+
+                if (!_lockedViaMarker && !_needsPlaneUpgrade && _planeManager != null &&
+                    _planeManager.requestedDetectionMode != PlaneDetectionMode.None)
+                {
+                    _planeManager.requestedDetectionMode = PlaneDetectionMode.None;
+                }
             }
             else if (State == OriginState.Lost && _anchor != null &&
                      _anchor.trackingState == TrackingState.Tracking &&
@@ -200,6 +216,10 @@ namespace Lanefront.AR
             _testOverrideActive = false;
             SetPlanesActive(true);
 
+            if (_planeManager != null)
+            {
+                _planeManager.requestedDetectionMode = PlaneDetectionMode.Horizontal;
+            }
             if (_trackedImageManager != null)
             {
                 _trackedImageManager.enabled = true;
@@ -208,6 +228,8 @@ namespace Lanefront.AR
             _userYawOffsetDeg = 0f;
             _hasCandidatePose = false;
             _lockedViaMarker = false;
+            _hasLockedOriginOnce = false;
+            _anchorLossElapsed = 0f;
             _anchoredPlane = null;
             _needsPlaneUpgrade = false;
             _hasMarkerTarget = false;
@@ -578,12 +600,7 @@ namespace Lanefront.AR
 
             if (State == OriginState.Locked)
             {
-                if (args.state != ARSessionState.SessionTracking && args.state != ARSessionState.Ready)
-                {
-                    SetState(OriginState.Lost);
-                    SetStatus("AR tracking lost — move phone over Battle Mat");
-                }
-
+                // Keep live AR battle locked on BattlefieldPose during brief ARCore session hiccups instead of reopening scan overlay.
                 return;
             }
 
@@ -592,6 +609,11 @@ namespace Lanefront.AR
                 if (_anchor != null && _anchor.trackingState == TrackingState.Tracking)
                 {
                     BattlefieldPose = new Pose(_anchor.transform.position, _anchor.transform.rotation);
+                    SetState(OriginState.Locked);
+                    SetStatus(_lockedViaMarker ? "Locked on Battle Mat" : "Arena anchored on table");
+                }
+                else if (_hasLockedOriginOnce)
+                {
                     SetState(OriginState.Locked);
                     SetStatus(_lockedViaMarker ? "Locked on Battle Mat" : "Arena anchored on table");
                 }
@@ -667,7 +689,7 @@ namespace Lanefront.AR
         {
             if (_isSelectedAreaPinned || _hasSelectedArea)
             {
-                SetStatus("Shadow arena placed — tap another spot to move, or tap PLACE ARENA HERE");
+                SetStatus("Shadow arena placed — tap another spot to move, or tap PLACE ARENA ON TABLE");
             }
             else if (_hasHorizontalPlane)
             {
@@ -1173,10 +1195,22 @@ namespace Lanefront.AR
             _anchor = anchor;
             _anchoredPlane = anchoredPlane;
             _lockedViaMarker = viaMarker;
+            _hasLockedOriginOnce = true;
+            _anchorLossElapsed = 0f;
             _needsPlaneUpgrade = !viaMarker && anchoredPlane == null;
             _pendingJumpFrames = 0;
             BattlefieldPose = pose;
             SetPlanesActive(false);
+
+            // Stop redundant BattleMat marker scanning & heavy plane detection when already anchored via Tap Table.
+            if (!viaMarker && _trackedImageManager != null)
+            {
+                _trackedImageManager.enabled = false;
+            }
+            if (!viaMarker && !_needsPlaneUpgrade && _planeManager != null)
+            {
+                _planeManager.requestedDetectionMode = PlaneDetectionMode.None;
+            }
 
             SetState(OriginState.Locked);
             SetStatus(viaMarker ? "Locked on Battle Mat" : "Arena anchored on table");

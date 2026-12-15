@@ -328,7 +328,7 @@ namespace Lanefront.App.Editor.UIBuilders
             mintPill.sizeDelta = new Vector2(272f, 48f);
 
             var mintHlg = mintPill.gameObject.AddComponent<HorizontalLayoutGroup>();
-            mintHlg.padding = new RectOffset(16, 16, 4, 4);
+            mintHlg.padding = new RectOffset(16, 16, 2, 2);
             mintHlg.spacing = 8f;
             mintHlg.childAlignment = TextAnchor.MiddleCenter;
             mintHlg.childControlWidth = false;
@@ -339,11 +339,15 @@ namespace Lanefront.App.Editor.UIBuilders
             RectTransform readyChk = CreateImage("ReadyCheck", mintPill, theme.IconCheckmark);
             readyChk.sizeDelta = new Vector2(26f, 26f);
 
-            TMP_Text readyLbl = CreateTmp("ReadyText", mintPill, "SURFACE READY", 20f, theme.DisplayFont, new Color32(0x1B, 0x5E, 0x35, 0xFF), TextAlignmentOptions.Center);
+            TMP_Text readyLbl = CreateTmp("ReadyText", mintPill, "SURFACE READY", 20f, theme.DisplayFont, new Color32(0x1B, 0x5E, 0x35, 0xFF), TextAlignmentOptions.Capline);
+            readyLbl.horizontalAlignment = HorizontalAlignmentOptions.Center;
+            readyLbl.verticalAlignment = VerticalAlignmentOptions.Capline;
+            readyLbl.rectTransform.sizeDelta = new Vector2(180f, 34f);
             readyLbl.textWrappingMode = TextWrappingModes.NoWrap;
+            readyLbl.margin = Vector4.zero;
             var rCsf = readyLbl.gameObject.AddComponent<ContentSizeFitter>();
             rCsf.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
-            rCsf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+            rCsf.verticalFit = ContentSizeFitter.FitMode.Unconstrained;
 
             // 4 Golden Corner AR Reticle Brackets
             Sprite cornerSprite = theme.ArReticleCorner != null ? theme.ArReticleCorner : theme.IconArBracket;
@@ -380,7 +384,7 @@ namespace Lanefront.App.Editor.UIBuilders
             bubble.anchorMax = new Vector2(0.5f, 0f);
             bubble.pivot = new Vector2(0.5f, 0f);
             bubble.anchoredPosition = new Vector2(0f, 128f);
-            bubble.sizeDelta = new Vector2(560f, 54f);
+            bubble.sizeDelta = new Vector2(680f, 54f);
 
             if (theme.SpeechTail != null)
             {
@@ -397,9 +401,12 @@ namespace Lanefront.App.Editor.UIBuilders
                 "Tap anywhere on your table to drop the chibi arena!",
                 19f, theme.BodyFont, theme.PlumInk, TextAlignmentOptions.Center);
             StretchFull(scanStatusLbl.rectTransform);
-            scanStatusLbl.rectTransform.offsetMin = new Vector2(18f, 4f);
-            scanStatusLbl.rectTransform.offsetMax = new Vector2(-18f, -4f);
+            scanStatusLbl.rectTransform.offsetMin = new Vector2(20f, 4f);
+            scanStatusLbl.rectTransform.offsetMax = new Vector2(-20f, -4f);
             scanStatusLbl.textWrappingMode = TextWrappingModes.NoWrap;
+            scanStatusLbl.enableAutoSizing = true;
+            scanStatusLbl.fontSizeMin = 13f;
+            scanStatusLbl.fontSizeMax = 19f;
 
             GameObject placeGo = InstantiateToyButton(
                 "PlaceOnTableButton", parentRt, ToyButtonVariant.Gold, theme.IconPlus, "PLACE ARENA ON TABLE", theme, new Vector2(476f, 84f));
@@ -553,7 +560,7 @@ namespace Lanefront.App.Editor.UIBuilders
             timerPill.anchorMax = new Vector2(0.5f, 0.5f);
             timerPill.pivot = new Vector2(0.5f, 0.5f);
             timerPill.anchoredPosition = new Vector2(0f, -2f);
-            timerPill.sizeDelta = isArMode ? new Vector2(328f, 74f) : new Vector2(264f, 74f);
+            timerPill.sizeDelta = isArMode ? new Vector2(372f, 74f) : new Vector2(264f, 74f);
 
             TMP_Text timerLbl;
             TMP_Text crownsLbl;
@@ -589,18 +596,18 @@ namespace Lanefront.App.Editor.UIBuilders
             }
             else
             {
-                timerLbl = CreateTmp("TimerLabel", timerPill, "02:45", 29f, theme.DisplayFont, theme.PlumInk, TextAlignmentOptions.Center);
+                timerLbl = CreateTmp("TimerLabel", timerPill, "02:45", 27f, theme.DisplayFont, theme.PlumInk, TextAlignmentOptions.Center);
                 if (theme.DisplayCleanPlumMaterial != null) timerLbl.fontSharedMaterial = theme.DisplayCleanPlumMaterial;
                 timerLbl.rectTransform.anchorMin = new Vector2(0f, 0f);
-                timerLbl.rectTransform.anchorMax = new Vector2(0.48f, 1f);
+                timerLbl.rectTransform.anchorMax = new Vector2(0.42f, 1f);
                 timerLbl.rectTransform.offsetMin = new Vector2(12f, 0f);
                 timerLbl.rectTransform.offsetMax = new Vector2(-4f, 0f);
                 timerLbl.textWrappingMode = TextWrappingModes.NoWrap;
 
                 RectTransform arLocked = CreateSlicedImage("ArLockedBadge", timerPill, pillSprite, new Color32(0xBD, 0xF8, 0xCB, 0xFF));
                 arLocked.GetComponent<Image>().pixelsPerUnitMultiplier = 2.0f;
-                arLocked.anchorMin = new Vector2(0.50f, 0.5f);
-                arLocked.anchorMax = new Vector2(0.96f, 0.5f);
+                arLocked.anchorMin = new Vector2(0.44f, 0.5f);
+                arLocked.anchorMax = new Vector2(0.965f, 0.5f);
                 arLocked.sizeDelta = new Vector2(0f, 40f);
                 var arHlg = arLocked.gameObject.AddComponent<HorizontalLayoutGroup>();
                 arHlg.padding = new RectOffset(10, 10, 2, 2);
@@ -612,8 +619,12 @@ namespace Lanefront.App.Editor.UIBuilders
                 arHlg.childForceExpandHeight = false;
                 RectTransform lkChk = CreateImage("Check", arLocked, theme.IconCheckmark);
                 lkChk.sizeDelta = new Vector2(18f, 18f);
-                TMP_Text lkTxt = CreateTmp("Text", arLocked, "AR LOCKED", 16f, theme.DisplayFont, new Color32(0x1B, 0x5E, 0x35, 0xFF), TextAlignmentOptions.Center);
+                TMP_Text lkTxt = CreateTmp("Text", arLocked, "AR LOCKED", 14f, theme.DisplayFont, new Color32(0x1B, 0x5E, 0x35, 0xFF), TextAlignmentOptions.Center);
                 lkTxt.textWrappingMode = TextWrappingModes.NoWrap;
+                lkTxt.enableAutoSizing = true;
+                lkTxt.fontSizeMin = 10f;
+                lkTxt.fontSizeMax = 14f;
+                lkTxt.margin = new Vector4(0f, 3f, 0f, 0f);
                 var lCsf = lkTxt.gameObject.AddComponent<ContentSizeFitter>();
                 lCsf.horizontalFit = ContentSizeFitter.FitMode.PreferredSize;
                 lCsf.verticalFit = ContentSizeFitter.FitMode.PreferredSize;

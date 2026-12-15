@@ -262,6 +262,16 @@ namespace Lanefront.Tests.PlayMode
 
             MeshRenderer[] boardRenderers = installer.BoardView.GetComponentsInChildren<MeshRenderer>(true);
             Assert.LessOrEqual(boardRenderers.Length, 24, $"Combined arena board should keep Renderer count <= 24 for mobile performance, got {boardRenderers.Length}.");
+
+            Assert.AreEqual(30, Application.targetFrameRate, "AR mode should target 30 FPS to match ARCore camera cadence and prevent thermal throttling.");
+            Light[] lights = UnityEngine.Object.FindObjectsByType<Light>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            for (int i = 0; i < lights.Length; i++)
+            {
+                if (lights[i] != null && lights[i].type == LightType.Directional)
+                {
+                    Assert.AreEqual(LightShadows.None, lights[i].shadows, "AR mode must disable expensive realtime shadow map passes by default.");
+                }
+            }
         }
 
         static IEnumerator LoadMatchArCoroutine(Action<MatchInstaller, SharedOriginAnchor> onReady)

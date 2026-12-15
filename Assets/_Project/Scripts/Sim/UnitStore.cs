@@ -24,6 +24,7 @@ namespace Lanefront.Sim
         public readonly float[] RageRemaining = new float[SimConstants.MaxUnits];
         public readonly ushort[] TargetId = new ushort[SimConstants.MaxUnits];
         public readonly ushort[] LastHitTargetId = new ushort[SimConstants.MaxUnits];
+        public readonly sbyte[] MoveDir = new sbyte[SimConstants.MaxUnits];
         public readonly float[] DamageDelta = new float[SimConstants.MaxUnits];
         public readonly float[] HealDelta = new float[SimConstants.MaxUnits];
 
@@ -66,6 +67,7 @@ namespace Lanefront.Sim
                 RageRemaining[i] = 0f;
                 TargetId[i] = SimConstants.NoTarget;
                 LastHitTargetId[i] = SimConstants.NoTarget;
+                MoveDir[i] = 0;
                 DamageDelta[i] = 0f;
                 HealDelta[i] = 0f;
                 _freeSlots[i] = (SimConstants.MaxUnits - 1) - i;
@@ -153,6 +155,7 @@ namespace Lanefront.Sim
             RageRemaining[slot] = 0f;
             TargetId[slot] = SimConstants.NoTarget;
             LastHitTargetId[slot] = SimConstants.NoTarget;
+            MoveDir[slot] = (sbyte)(owner == SimConstants.OwnerA ? 1 : -1);
             DamageDelta[slot] = 0f;
             HealDelta[slot] = 0f;
 
@@ -194,6 +197,7 @@ namespace Lanefront.Sim
             UnitId[slot] = 0;
             TargetId[slot] = SimConstants.NoTarget;
             LastHitTargetId[slot] = SimConstants.NoTarget;
+            MoveDir[slot] = (sbyte)(owner == SimConstants.OwnerA ? 1 : -1);
             DamageDelta[slot] = 0f;
             HealDelta[slot] = 0f;
 

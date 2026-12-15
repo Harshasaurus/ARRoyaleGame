@@ -381,7 +381,9 @@ namespace Lanefront.UI
                 _feed.GetDeployZoneBounds(lane, out zoneMin, out zoneMax);
             }
 
-            bool inZone = simS >= zoneMin - 0.02f && simS <= zoneMax + 0.02f;
+            float lowerTol = !isSpell && zoneMin <= 0.01f ? 0.35f : 0.02f;
+            float upperTol = !isSpell && zoneMax >= _feed.LaneLength - 0.30f ? 0.35f : 0.02f;
+            bool inZone = simS >= zoneMin - lowerTol && simS <= zoneMax + upperTol;
             bool affordable = cardDef == null || _feed.Energy + 1e-4f >= cardDef.Cost;
             bool valid = inZone && affordable &&
                          (_feed.Phase == PresentationPhase.Regulation || _feed.Phase == PresentationPhase.SuddenDeath);

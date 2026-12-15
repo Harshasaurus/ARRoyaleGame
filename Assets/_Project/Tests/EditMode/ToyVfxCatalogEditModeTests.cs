@@ -17,7 +17,7 @@ namespace Lanefront.Tests.EditMode
             Assert.IsNotNull(catalog, $"Catalog asset missing at {CatalogPath}. Run ARRoyale/VFX/Build & Auto-Map ToyVfxCatalog.");
 
             string[] enumNames = Enum.GetNames(typeof(VfxEventType));
-            Assert.AreEqual(10, enumNames.Length, "VfxEventType must contain exactly the 10 approved events (no MeleeHit).");
+            Assert.AreEqual(12, enumNames.Length, "VfxEventType must contain all 12 approved events (including spell zone circles, no MeleeHit).");
             Assert.IsFalse(Enum.IsDefined(typeof(VfxEventType), "MeleeHit"), "MeleeHit must NOT exist in VfxEventType.");
 
             foreach (VfxEventType eventType in Enum.GetValues(typeof(VfxEventType)))
